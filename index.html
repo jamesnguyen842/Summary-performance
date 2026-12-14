@@ -3,22 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Summary Performance (All Product Lines)</title>
+<title>Báo Cáo Mix Performance (All Product Lines - ZIP JSON)</title>
 <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;500;600;700&family=Raleway:wght@600;700&display=swap" rel="stylesheet">
 <style>
 :root {
-  --bg: #f2f7f5;
-  --fg: #2b3d36;
-  --mut: #688478;
+  --bg: #f4f7fb;
+  --fg: #1a2433;
+  --mut: #5c6f84;
   --card: #ffffff;
-  --line: #cddcd6;
-  --ac: #34645c;
-  --ac2: #d6e5df;
-  --ac-hover: #264a44;
-  --sub-bg: #eef5f2;
-  --tot-bg: #d9ebe4;
-  --grand-bg: #34645c;
-  --shadow: 0px 8px 24px rgba(52, 100, 92, 0.1);
+  --line: #d0d7e2;
+  --ac: #002060;
+  --ac2: #e3edf7;
+  --ac-hover: #001644;
+  --sub-bg: #c1e5f5;
+  --sub-area-bg: #caeefb;
+  --tot-bg: #0b76a0;
+  --grand-bg: #002060;
+  --shadow: 0px 8px 24px rgba(0, 32, 96, 0.1);
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 13px/1.45 "Open Sans", sans-serif; }
@@ -102,8 +103,8 @@ thead th {
   background: var(--ac); color: #fff; font-weight: 600; text-align: center;
   position: sticky; z-index: 4;
 }
-thead tr.hdr-year th { top: 0; background: #264a44; font-size: 11px; padding: 5px 8px; }
-thead tr.hdr-month th { top: 27px; }
+thead tr.hdr-year th { top: 0; background: #002060; font-size: 11px; padding: 5px 8px; }
+thead tr.hdr-month th { top: 27px; background: #002060; }
 
 td.num { text-align: right; font-variant-numeric: tabular-nums; }
 td.txt { text-align: left; }
@@ -113,23 +114,25 @@ td.pct-neg { color: #b71c1c; font-weight: 600; }
 /* Sticky left columns */
 .sticky-c1, .sticky-c2, .sticky-c3 { position: sticky; background: #fff; z-index: 2; }
 thead .sticky-c1, thead .sticky-c2, thead .sticky-c3 { z-index: 6; background: var(--ac); }
-thead tr.hdr-year .sticky-c1, thead tr.hdr-year .sticky-c2, thead tr.hdr-year .sticky-c3 { background: #264a44; }
+thead tr.hdr-year .sticky-c1, thead tr.hdr-year .sticky-c2, thead tr.hdr-year .sticky-c3 { background: #002060; }
 .sticky-last { box-shadow: 2px 0 5px rgba(52, 100, 92, 0.14); }
 
-/* Row styles */
+/* Row styles (100% khớp màu Mix performance.xlsx) */
 tr.row-section td {
-  background: #264a44 !important; color: #fff !important; font-weight: 700; text-align: left;
+  background: #002060 !important; color: #fff !important; font-weight: 700; text-align: left;
 }
 tr.row-spacer td {
   background: var(--bg) !important; height: 14px; border-left: none; border-right: none;
 }
-tr.row-subtotal td { background: var(--sub-bg) !important; font-weight: 700; color: #1b3a34; }
-tr.row-total td { background: var(--tot-bg) !important; font-weight: 700; color: #12302b; }
-tr.row-grand td { background: var(--grand-bg) !important; font-weight: 700; color: #fff !important; }
+tr.row-subtotal td { background: #c1e5f5 !important; font-weight: 700; color: #000 !important; }
+tr.row-area-total td { background: #caeefb !important; font-weight: 700; color: #000 !important; }
+tr.row-total td { background: #0b76a0 !important; font-weight: 700; color: #fff !important; }
+tr.row-total td.pct-pos, tr.row-total td.pct-neg { color: #fff !important; }
+tr.row-grand td { background: #002060 !important; font-weight: 700; color: #fff !important; }
 tr.row-grand td.pct-pos, tr.row-grand td.pct-neg { color: #fff !important; }
-tr.row-discount td { background: #fff8e6 !important; color: #8a5300; font-style: italic; font-weight: 600; }
-tr.row-subhdr-y td { background: #264a44 !important; color: #fff !important; font-weight: 700; text-align: center; }
-tr.row-subhdr-m td { background: var(--ac) !important; color: #fff !important; font-weight: 600; text-align: center; }
+tr.row-discount td { background: #ffffff !important; color: #000 !important; font-weight: 700; }
+tr.row-subhdr-y td { background: #002060 !important; color: #fff !important; font-weight: 700; text-align: center; }
+tr.row-subhdr-m td { background: #002060 !important; color: #fff !important; font-weight: 700; text-align: center; }
 
 /* Dual Log Streams (QAD & DMS riêng biệt) */
 .logs-grid {
@@ -159,13 +162,13 @@ tr.row-subhdr-m td { background: var(--ac) !important; color: #fff !important; f
 <body>
 <div id="app" hidden>
   <header>
-    <h1>Summary Performance (All Product Lines)</h1>
+    <h1>Báo Cáo Mix Performance (Toàn Ngành Hàng)</h1>
     <button class="btn-outline" onclick="logout()">Đăng xuất</button>
   </header>
 
   <div class="controls">
-    <button class="btn-load" id="btnLoad" onclick="loadAllData()">Xử lí dữ liệu</button>
-    <button class="btn-excel" id="btnExport" onclick="exportAllSheetsExcel()" disabled>Tải full file Excel</button>
+    <button class="btn-load" id="btnLoad" onclick="loadAllData()">Tải &amp; Xử lý Dữ liệu (QAD + DMS từ 2025)</button>
+    <button class="btn-excel" id="btnExport" onclick="exportAllSheetsExcel()" disabled>Tải Excel (Toàn bộ 15 Sheet)</button>
     <button class="btn-outline" id="btnClearCache" onclick="clearHistoryCache()" title="Xóa dữ liệu năm cũ (2025) đã lưu trong trình duyệt để tải lại từ Supabase">Xóa Cache năm cũ</button>
     <span id="status" class="status-msg"></span>
   </div>
@@ -184,29 +187,29 @@ tr.row-subhdr-m td { background: var(--ac) !important; color: #fff !important; f
   <main>
     <div class="tabs-bar" id="tabsBar"></div>
     <div class="sheet-info">
-      <span id="sheetTitleInfo">Chưa có dữ liệu. Nhấn "Xử lí dữ liệu" để bắt đầu.</span>
+      <span id="sheetTitleInfo">Chưa có dữ liệu. Nhấn "Tải &amp; Xử lý Dữ liệu" để bắt đầu.</span>
       <span id="sheetNoteInfo"></span>
     </div>
     <div class="wrap" id="tableView">
       <div style="padding: 36px; text-align: center; color: var(--mut); font-style: italic;">
-        Vui lòng nhấn "Xử lí dữ liệu" để nạp dữ liệu từ hệ thống...
+        Vui lòng nhấn "Tải &amp; Xử lý Dữ liệu (QAD + DMS từ 2025)" để nạp dữ liệu từ hệ thống...
       </div>
     </div>
 
     <div class="logs-grid">
       <div class="log-panel">
         <div class="log-header">
-          <span>Log Stream QAD</span>
+          <span>Log Stream QAD (qadYYYY.zip &amp; master.xlsx)</span>
           <button class="btn-outline" style="color:#cfe3dc; border-color:#495a55; padding:2px 8px;" onclick="toggleLog('logQad')">Thu gọn / Mở rộng</button>
         </div>
-        <div class="log-body" id="logQad">Log QAD đã sẵn sàng. Bấm nút "Xử lí dữ liệu" để nạp.</div>
+        <div class="log-body" id="logQad">Log QAD đã sẵn sàng. Bấm nút "Tải &amp; Xử lý Dữ liệu" để nạp qad2025.zip, qad2026.zip...</div>
       </div>
       <div class="log-panel">
         <div class="log-header dms-hdr">
-          <span>Log Stream DMS</span>
+          <span>Log Stream DMS (dmsYYYY.zip &rarr; TT Out &amp; TT active)</span>
           <button class="btn-outline" style="color:#b8e8f5; border-color:#3a5c66; padding:2px 8px;" onclick="toggleLog('logDms')">Thu gọn / Mở rộng</button>
         </div>
-        <div class="log-body" id="logDms">Log DMS đã sẵn sàng. Bấm nút "Xử lí dữ liệu" để nạp...</div>
+        <div class="log-body" id="logDms">Log DMS đã sẵn sàng. Bấm nút "Tải &amp; Xử lý Dữ liệu" để nạp dms2025.zip, dms2026.zip...</div>
       </div>
     </div>
   </main>
@@ -438,6 +441,17 @@ function isDiscountRow(itemStr, uomStr) {
   return false;
 }
 
+// Kiểm tra mã quà tặng QAD:
+// - Đuôi số khác -01 (vd: -02, -03, -04...) -> KHÔNG cộng dồn vào số lượng và doanh số
+// - Hoặc mã bắt đầu bằng KM_ / QT_ / GIFT / POSM
+function isGiftItem(itemStr, itemDesc) {
+  const it = String(itemStr || '').trim().toUpperCase();
+  const m = it.match(/-(\d{2,})$/);
+  if (m && m[1] !== '01') return true;
+  if (/^(KM_|QT_|GIFT|POSM)/i.test(it)) return true;
+  return false;
+}
+
 function extractWeightGroup(skuName) {
   const s = String(skuName || '');
   const m = s.match(/(\d+(?:\.\d+)?)\s*(kg|g|gr|ml|l|pcs|p)\b/i);
@@ -577,7 +591,7 @@ async function loadAllData() {
     $('#status').className = 'status-msg';
     $('#status').textContent = 'Đang tải cấu hình & dữ liệu...';
 
-    logD('Chuẩn bị cấu hình...');
+    logD('Bắt đầu tải cấu hình mapping từ Google Apps Script (planUrl)...');
     const res = await fetch(CFG.planUrl);
     const json = await res.json();
 
@@ -594,10 +608,10 @@ async function loadAllData() {
         if (code) skuMap[cleanSku(code)] = String(r[keys[1]] || '').trim();
       }
     });
-    logD(`Hoàn tất cấu hình: ${Object.keys(unitMap).length} đơn vị tính, ${Object.keys(skuMap).length} SKU chuẩn.`);
+    logD(`Đã tải mapping: ${Object.keys(unitMap).length} đơn vị tính, ${Object.keys(skuMap).length} SKU chuẩn.`);
 
     // Tải master.xlsx
-    logD('Kiểm thử dữ liệu...');
+    logD('Đang tải file master.xlsx từ bucket qad...');
     const { data: masterBlob, error: mErr } = await sb.storage.from(CFG.bucket).download('master.xlsx');
     if (mErr) throw new Error('Không tải được master.xlsx: ' + mErr.message);
     const mWB = XLSX.read(await masterBlob.arrayBuffer(), { type: 'array' });
@@ -617,7 +631,7 @@ async function loadAllData() {
         }
       });
     });
-    logD(`Đã kiểm thử: ${masterMap.size} mã sản phẩm.`);
+    logD(`Đã nạp master.xlsx: ${masterMap.size} mã sản phẩm.`);
 
     const getCartonQty = (sku, qty, uom) => {
       const baseSku = cleanSku(sku);
@@ -639,8 +653,8 @@ async function loadAllData() {
       const rx = new RegExp(`^${prefix}[\\s_\\-\\.]*${year}\\.zip$`, 'i');
       return bucketNames.find(n => rx.test(n)) || `${prefix}${year}.zip`;
     };
-    logQad(`Tìm thấy ${bucketNames.length} file từ hệ thống.`);
-    logQad(`Bắt đầu quét dữ liệu từ 2025 đến ${endYear}...`);
+    logQad(`Tìm thấy ${bucketNames.length} file trong bucket "${CFG.bucket}".`);
+    logQad(`Bắt đầu quét các gói nén từ ${CFG.zipPrefix}2025.zip đến ${CFG.zipPrefix}${endYear}.zip...`);
 
     const records = [];
     const loadedMonths = [];
@@ -653,7 +667,7 @@ async function loadAllData() {
         if (cached && Array.isArray(cached.records) && cached.records.length > 0) {
           for (let i = 0; i < cached.records.length; i++) records.push(cached.records[i]);
           (cached.months || []).forEach(mObj => loadedMonths.push(mObj));
-          logD(`Đã nạp năm ${y} từ Cache nội bộ (${cached.records.length.toLocaleString('vi-VN')} dòng, lưu lúc ${new Date(cached.savedAt).toLocaleString('vi-VN')}) — không tải lại!`, 'log-ok');
+          logD(`Đã nạp năm ${y} từ Cache nội bộ (${cached.records.length.toLocaleString('vi-VN')} dòng, lưu lúc ${new Date(cached.savedAt).toLocaleString('vi-VN')}) — không tốn Egress!`, 'log-ok');
           continue;
         }
       }
@@ -690,7 +704,7 @@ async function loadAllData() {
         const jsonStr = await entry.async('string');
         const parsed = JSON.parse(jsonStr);
 
-        let rowCount = 0;
+        let rowCount = 0, giftSkipped = 0;
 
         // Xử lý trực tiếp dạng bảng nén { cols, rows } (nhanh & tiết kiệm RAM)
         if (parsed && Array.isArray(parsed.cols) && Array.isArray(parsed.rows)) {
@@ -718,6 +732,8 @@ async function loadAllData() {
             if (itemRaw === null || itemRaw === undefined || String(itemRaw).trim() === '') continue;
 
             const itemStr = String(itemRaw).trim();
+            const rawItemDescCheck = idxItemDes >= 0 ? String(r[idxItemDes] || '').trim() : '';
+            if (isGiftItem(itemStr, rawItemDescCheck)) { giftSkipped++; continue; }
             const uom = idxUom >= 0 ? String(r[idxUom] || '').trim() : '';
             const netSales = idxNet >= 0 ? parseNum(r[idxNet]) : 0;
             const qtyInv = idxQty >= 0 ? parseNum(r[idxQty]) : 0;
@@ -778,6 +794,8 @@ async function loadAllData() {
             if (itemRaw === null || itemRaw === undefined || String(itemRaw).trim() === '') return;
 
             const itemStr = String(itemRaw).trim();
+            const rawItemDescCheck = String(getCol(r, /^item.*number.*desc|^item.*desc|^tên.*vật.*tư|^tên.*sản.*phẩm/i) || '').trim();
+            if (isGiftItem(itemStr, rawItemDescCheck)) { giftSkipped++; continue; }
             const uom = String(getCol(r, /^unit.*of.*measure$|^đơn.*vị/i) || '').trim();
             const netSales = parseNum(getCol(r, /^net.*sales$|^doanh.*thu$/i));
             const qtyInv = parseNum(getCol(r, /^qty.*invoiced$|^sales.*qty$|^số.*lượng$/i));
@@ -828,7 +846,7 @@ async function loadAllData() {
         const mObj = { year: y, month: m, key: monthKey };
         loadedMonths.push(mObj);
         if (isHistoricalYear) yearMonths.push(mObj);
-        logD(`  -> Đã nạp ${expectedJson}: ${rowCount.toLocaleString('vi-VN')} dòng.`);
+        logD(`  -> Đã nạp ${expectedJson}: ${rowCount.toLocaleString('vi-VN')} dòng` + (giftSkipped > 0 ? ` (đã loại ${giftSkipped} dòng quà tặng đuôi khác -01)` : '') + '.');
       }
 
       if (isHistoricalYear && yearRecords.length > 0) {
@@ -838,7 +856,7 @@ async function loadAllData() {
     }
 
     // ======================== NẠP DỮ LIỆU DMS (dmsYYYY.zip) CHO TT Out & TT active ========================
-    logDms(`Bắt đầu quét dữ liệu DMS từ 2025 đến ${endYear}...`);
+    logDms(`Bắt đầu quét dữ liệu DMS từ ${CFG.dmsPrefix}2025.zip đến ${CFG.dmsPrefix}${endYear}.zip (bucket "${CFG.bucket}")...`);
     const dmsRecords = [];
     let dmsMissingCount = 0;
 
@@ -849,7 +867,7 @@ async function loadAllData() {
         const cached = await getCachedYear(cacheKey);
         if (cached && Array.isArray(cached.records) && cached.records.length > 0) {
           for (let i = 0; i < cached.records.length; i++) dmsRecords.push(cached.records[i]);
-          logDms(`Đã nạp DMS năm ${y} từ Cache nội bộ (${cached.records.length.toLocaleString('vi-VN')} dòng) — không tải lại!`, 'log-ok');
+          logDms(`Đã nạp DMS năm ${y} từ Cache nội bộ (${cached.records.length.toLocaleString('vi-VN')} dòng) — không tốn Egress!`, 'log-ok');
           continue;
         }
       }
@@ -1193,7 +1211,7 @@ function buildSkuMatrixSheet(records, { mode, splitBy, lineLabel }) {
     const totMap = sumMaps(blockMaps);
     if (!isNationwide) grpTotalMaps.push(totMap);
     rows.push({
-      type: 'total',
+      type: isNationwide ? 'grand' : 'total',
       left: [`Total ${grpLabel}`, '', ''],
       vals: computeRowValues(totMap, timeCols)
     });
@@ -1256,7 +1274,7 @@ function buildTTSheet(records) {
     });
     const hqTot = sumMaps(maps);
     hqTotMaps.push(hqTot);
-    rows.push({ type: 'total', left: [`${hq} Total`, ''], vals: computeRowValues(hqTot, timeCols) });
+    rows.push({ type: 'area-total', left: [`${hq} Total`, ''], vals: computeRowValues(hqTot, timeCols) });
   });
 
   rows.push({ type: 'grand', left: ['Grand Total', ''], vals: computeRowValues(sumMaps(hqTotMaps), timeCols) });
@@ -1321,7 +1339,7 @@ function buildTTGeoSheet(dmsRecords, isActiveCount) {
       const arTot = isActiveCount ? unionSetMaps(pMaps) : sumMaps(pMaps);
       areaTotMaps.push(arTot);
       rows.push({
-        type: 'subtotal',
+        type: 'area-total',
         left: [hqLbl, `${ar} Total`, ''],
         vals: computeRowValues(arTot, timeCols, isActiveCount)
       });
@@ -1330,7 +1348,7 @@ function buildTTGeoSheet(dmsRecords, isActiveCount) {
     const hqTot = isActiveCount ? unionSetMaps(areaTotMaps) : sumMaps(areaTotMaps);
     hqTotMaps.push(hqTot);
     rows.push({
-      type: 'total',
+      type: 'grand',
       left: [`${hqLbl} Total`, '', ''],
       vals: computeRowValues(hqTot, timeCols, isActiveCount)
     });
@@ -1468,14 +1486,14 @@ function buildSumSheet(records, ttSheet, mtSheet) {
   });
 
   const rows = [];
-  rows.push({ type: 'data', left: ['Total MT', '', ''], vals: computeRowValues(chAgg.MT, timeCols) });
-  rows.push({ type: 'data', left: ['Total TT', '', ''], vals: computeRowValues(chAgg.TT, timeCols) });
+  rows.push({ type: 'total', left: ['Total MT', '', ''], vals: computeRowValues(chAgg.MT, timeCols) });
+  rows.push({ type: 'total', left: ['Total TT', '', ''], vals: computeRowValues(chAgg.TT, timeCols) });
   rows.push({ type: 'grand', left: ['Grand Total', '', ''], vals: computeRowValues(sumMaps([chAgg.MT, chAgg.TT]), timeCols) });
 
   rows.push({ type: 'spacer', left: ['', '', ''], vals: {} });
   rows.push({ type: 'subhdr-m', left: ['HQ', 'New code', 'Item Description'], vals: {} });
-  rows.push({ type: 'data', left: ['Total Hanoi', '', ''], vals: computeRowValues(hqAgg.Hanoi, timeCols) });
-  rows.push({ type: 'data', left: ['Total HCMC', '', ''], vals: computeRowValues(hqAgg.HCMC, timeCols) });
+  rows.push({ type: 'total', left: ['Total Hanoi', '', ''], vals: computeRowValues(hqAgg.Hanoi, timeCols) });
+  rows.push({ type: 'total', left: ['Total HCMC', '', ''], vals: computeRowValues(hqAgg.HCMC, timeCols) });
   rows.push({ type: 'grand', left: ['Grand Total', '', ''], vals: computeRowValues(sumMaps([hqAgg.Hanoi, hqAgg.HCMC]), timeCols) });
 
   rows.push({ type: 'spacer', left: ['', '', ''], vals: {} });
@@ -1620,6 +1638,7 @@ function renderActiveSheet() {
     }
 
     const trClass = r.type === 'subtotal' ? 'row-subtotal'
+      : r.type === 'area-total' ? 'row-area-total'
       : r.type === 'total' ? 'row-total'
       : r.type === 'grand' ? 'row-grand'
       : r.type === 'discount' ? 'row-discount' : '';
@@ -1674,14 +1693,14 @@ function exportAllSheetsExcel() {
   const selectedLine = $('#fLine').value === 'ALL' ? 'All_Lines' : $('#fLine').value;
 
   const styleHdrYear = {
-    font: { bold: true, color: { rgb: 'FFFFFF' }, sz: 10 },
-    fill: { fgColor: { rgb: '264A44' } },
+    font: { name: 'Aptos Narrow', bold: true, color: { rgb: 'FFFFFF' }, sz: 11 },
+    fill: { fgColor: { rgb: '002060' } },
     alignment: { horizontal: 'center', vertical: 'center' },
     border: { top: { style: 'thin', color: { rgb: 'CCCCCC' } }, bottom: { style: 'thin', color: { rgb: 'CCCCCC' } }, left: { style: 'thin', color: { rgb: 'CCCCCC' } }, right: { style: 'thin', color: { rgb: 'CCCCCC' } } }
   };
   const styleHdrMonth = {
-    font: { bold: true, color: { rgb: 'FFFFFF' }, sz: 10 },
-    fill: { fgColor: { rgb: '34645C' } },
+    font: { name: 'Aptos Narrow', bold: true, color: { rgb: 'FFFFFF' }, sz: 11 },
+    fill: { fgColor: { rgb: '002060' } },
     alignment: { horizontal: 'center', vertical: 'center' },
     border: { top: { style: 'thin', color: { rgb: 'CCCCCC' } }, bottom: { style: 'thin', color: { rgb: 'CCCCCC' } }, left: { style: 'thin', color: { rgb: 'CCCCCC' } }, right: { style: 'thin', color: { rgb: 'CCCCCC' } } }
   };
@@ -1759,16 +1778,24 @@ function exportAllSheetsExcel() {
         const isSpacerCol = tCol && tCol.type === 'spacer';
 
         const cellStyle = {
-          font: { sz: 10, bold: (rType === 'subtotal' || rType === 'total' || rType === 'grand' || rType === 'discount') },
+          font: { name: 'Aptos Narrow', sz: 11, bold: (rType === 'subtotal' || rType === 'area-total' || rType === 'total' || rType === 'grand' || rType === 'discount') },
           border: baseBorder,
           alignment: { horizontal: isLeft ? 'left' : 'right', vertical: 'center' }
         };
 
-        if (rType === 'subtotal') cellStyle.fill = { fgColor: { rgb: 'EEF5F2' } };
-        else if (rType === 'total') cellStyle.fill = { fgColor: { rgb: 'D9EBE4' } };
-        else if (rType === 'discount') cellStyle.fill = { fgColor: { rgb: 'FFF8E6' } };
-        else if (rType === 'grand') {
-          cellStyle.fill = { fgColor: { rgb: '34645C' } };
+        if (rType === 'subtotal') {
+          cellStyle.fill = { fgColor: { rgb: 'C1E5F5' } };
+          cellStyle.font.color = { rgb: '000000' };
+        } else if (rType === 'area-total') {
+          cellStyle.fill = { fgColor: { rgb: 'CAEEFB' } };
+          cellStyle.font.color = { rgb: '000000' };
+        } else if (rType === 'total') {
+          cellStyle.fill = { fgColor: { rgb: '0B76A0' } };
+          cellStyle.font.color = { rgb: 'FFFFFF' };
+        } else if (rType === 'discount') {
+          cellStyle.font.color = { rgb: '000000' };
+        } else if (rType === 'grand') {
+          cellStyle.fill = { fgColor: { rgb: '002060' } };
           cellStyle.font.color = { rgb: 'FFFFFF' };
         }
 
