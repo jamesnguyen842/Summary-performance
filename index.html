@@ -703,6 +703,9 @@ async function loadAllData() {
         $('#status').textContent = `Đang xử lý ${zipFileName} -> ${expectedJson}...`;
         const jsonStr = await entry.async('string');
         const parsed = JSON.parse(jsonStr);
+if (monthKey === '2026.12') {
+  logQad(`[DEBUG 2026.12] keys=${Object.keys(parsed || {}).join(',')} | rows=${parsed?.rows?.length ?? (Array.isArray(parsed) ? parsed.length : 'N/A')} | cols=${(parsed?.cols || []).slice(0, 15).join(' | ')}`, 'log-warn');
+}
 
         let rowCount = 0, giftSkipped = 0;
 
