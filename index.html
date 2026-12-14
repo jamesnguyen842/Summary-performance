@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Báo Cáo Mix Performance (All Product Lines)</title>
+<title>Báo Cáo Mix Performance (All Product Lines - ZIP JSON)</title>
 <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;500;600;700&family=Raleway:wght@600;700&display=swap" rel="stylesheet">
 <style>
 :root {
@@ -158,7 +158,7 @@ tr.row-subhdr-m td { background: var(--ac) !important; color: #fff !important; f
   </header>
 
   <div class="controls">
-    <button class="btn-load" id="btnLoad" onclick="loadAllData()">Tải &amp; Xử lý Dữ liệu (từ 01/2025)</button>
+    <button class="btn-load" id="btnLoad" onclick="loadAllData()">Tải &amp; Xử lý Dữ liệu (qadYYYY.zip từ 2025)</button>
     <button class="btn-excel" id="btnExport" onclick="exportAllSheetsExcel()" disabled>Tải Excel (Toàn bộ 15 Sheet)</button>
     <span id="status" class="status-msg"></span>
   </div>
@@ -182,7 +182,7 @@ tr.row-subhdr-m td { background: var(--ac) !important; color: #fff !important; f
     </div>
     <div class="wrap" id="tableView">
       <div style="padding: 36px; text-align: center; color: var(--mut); font-style: italic;">
-        Vui lòng nhấn "Tải &amp; Xử lý Dữ liệu (từ 01/2025)" để nạp dữ liệu từ hệ thống...
+        Vui lòng nhấn "Tải &amp; Xử lý Dữ liệu (qadYYYY.zip từ 2025)" để nạp dữ liệu từ hệ thống...
       </div>
     </div>
 
@@ -191,12 +191,13 @@ tr.row-subhdr-m td { background: var(--ac) !important; color: #fff !important; f
         <span>Log Chẩn đoán &amp; Trạng thái nạp file (giữ log cố định)</span>
         <button class="btn-outline" style="color:#cfe3dc; border-color:#495a55; padding:2px 8px;" onclick="toggleLog()">Thu gọn / Mở rộng</button>
       </div>
-      <div id="debugView">Log Chẩn đoán đã sẵn sàng. Bấm nút "Tải &amp; Xử lý Dữ liệu" để quét các file từ 2025.01 đến nay...</div>
+      <div id="debugView">Log Chẩn đoán đã sẵn sàng. Bấm nút "Tải &amp; Xử lý Dữ liệu" để nạp qad2025.zip, qad2026.zip...</div>
     </div>
   </main>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
 
 <script>
@@ -205,6 +206,7 @@ const CFG = {
   url: 'https://didthuazwmuxddlxhkob.supabase.co',
   key: 'sb_publishable_qDGjgGQ06a5w8_DM903-UQ_cMEuI-lw',
   bucket: 'qad',
+  zipPrefix: 'qad',
   planUrl: 'https://script.google.com/macros/s/AKfycbyqGQoY8K6mCNxNq_sUjlzN-PdgH-DqnfKG-J15XGHAi2eJcIlQqtT5iszbaE0Sg7pLoQ/exec'
 };
 const HOME_URL = 'https://jamesnguyen842.github.io/Summary-MKT-Report/';
@@ -236,11 +238,11 @@ const $ = s => document.querySelector(s);
 
 let RAW_RECORDS = [];        // Toàn bộ bản ghi đã chuẩn hóa từ tất cả các tháng
 let LOADED_MONTHS = [];      // Danh sách tháng YYYY.MM thực tế đã đọc được
-let REPORT_YEARS = [2025, 2026]; // Các năm hiển thị cột
+let REPORT_YEARS = [2025, 2026];
 let LATEST_YEAR = 2026;
-let LATEST_MONTH_NUM = 12;   // Tháng cuối cùng có dữ liệu của LATEST_YEAR (dùng cho % Grow cùng kỳ)
+let LATEST_MONTH_NUM = 12;
 let ACTIVE_SHEET = 'Sum';
-let BUILT_SHEETS = {};       // Cache dữ liệu 15 sheet theo bộ lọc ngành hàng hiện tại
+let BUILT_SHEETS = {};
 let debugLines = [];
 
 function logD(msg, cls = '') {
@@ -290,6 +292,11 @@ const getCol = (row, regex) => {
   return key ? row[key] : undefined;
 };
 
+const findColIdx = (cols, regex) => {
+  if (!cols) return -1;
+  return cols.findIndex(k => regex.test(String(k || '').trim().replace(/\s+/g, ' ')));
+};
+
 const parseNum = v => {
   if (v == null || v === '') return 0;
   if (typeof v === 'number') return isNaN(v) ? 0 : v;
@@ -319,7 +326,6 @@ function normalizeProductLine(rawDesc) {
   if (u.includes('TOFU') || u.includes('ICHIBAN')) return 'ICB-Tofu';
   if (u.includes('CELLOX')) return 'Cellox';
   if (u.includes('KOH KAE')) return 'Koh Kae';
-  // Bỏ tiền tố "Promotion -" nếu là ngành hàng mới phát sinh
   s = s.replace(/^promotion\s*-\s*/i, '').trim();
   return s || 'Other';
 }
@@ -356,8 +362,7 @@ function isDiscountRow(itemStr, uomStr) {
   return false;
 }
 
-// Tách nhóm trọng lượng/quy cách để gom Subtotal giống Total Mix 150g / 50g / 20g
-function extractWeightGroup(skuName, lineName) {
+function extractWeightGroup(skuName) {
   const s = String(skuName || '');
   const m = s.match(/(\d+(?:\.\d+)?)\s*(kg|g|gr|ml|l|pcs|p)\b/i);
   if (m) {
@@ -370,26 +375,6 @@ function extractWeightGroup(skuName, lineName) {
     return { key: label.toLowerCase(), label, sortVal };
   }
   return { key: 'other', label: 'Other', sortVal: -1 };
-}
-
-// Sinh danh sách tất cả các tháng từ 2025.01 đến tháng hiện tại
-function generateMonthListFrom2025() {
-  const now = new Date();
-  const endY = Math.max(2025, now.getFullYear());
-  const endM = (endY === now.getFullYear()) ? (now.getMonth() + 1) : 12;
-  const list = [];
-  for (let y = 2025; y <= endY; y++) {
-    const maxM = (y === endY) ? endM : 12;
-    for (let m = 1; m <= maxM; m++) {
-      list.push({
-        year: y,
-        month: m,
-        key: `${y}.${String(m).padStart(2, '0')}`,
-        expectedFile: `${y}.${String(m).padStart(2, '0')}.xlsx`
-      });
-    }
-  }
-  return list;
 }
 
 function fmtSales(v) {
@@ -414,7 +399,16 @@ function fmtPct(v) {
   return (v * 100).toFixed(1) + '%';
 }
 
-// ======================== DATA LOADING ========================
+// Tìm entry YYYY.MM.json bên trong ZIP (hỗ trợ cả trường hợp nằm trong thư mục con)
+function findJsonEntryInZip(zip, monthKey) {
+  const exact = zip.file(`${monthKey}.json`);
+  if (exact) return exact;
+  const rx = new RegExp(`(?:^|/)${monthKey.replace('.', '\\.')}\\.json$`, 'i');
+  const foundName = Object.keys(zip.files).find(k => !zip.files[k].dir && rx.test(k));
+  return foundName ? zip.files[foundName] : null;
+}
+
+// ======================== DATA LOADING (FROM qadYYYY.zip) ========================
 async function loadAllData() {
   try {
     debugLines = [];
@@ -475,111 +469,186 @@ async function loadAllData() {
       return m ? (qty / (m.ea[eaLevel] || 1)) : qty;
     };
 
-    // Liệt kê danh sách file hiện có trong bucket qad (hỗ trợ khớp định dạng tên file)
-    const { data: bucketFiles, error: fErr } = await sb.storage.from(CFG.bucket).list('', { limit: 500 });
-    if (fErr) throw new Error('Không đọc được danh sách file trong bucket: ' + fErr.message);
+    const now = new Date();
+    const endYear = Math.max(2025, now.getFullYear());
+    const endMonthCurrYear = now.getMonth() + 1;
 
-    const fileByMonthKey = {};
-    (bucketFiles || []).forEach(f => {
-      if (!f.name || !f.name.toLowerCase().endsWith('.xlsx')) return;
-      if (f.name.toLowerCase().includes('master') || f.name.startsWith('.')) return;
-      const m1 = f.name.match(/(\d{4})[\.\-_](\d{1,2})/);
-      const m2 = f.name.match(/(\d{1,2})[\.\-_](\d{4})/);
-      let key = null;
-      if (m1) key = `${m1[1]}.${String(m1[2]).padStart(2, '0')}`;
-      else if (m2) key = `${m2[2]}.${String(m2[1]).padStart(2, '0')}`;
-      if (key) fileByMonthKey[key] = f.name;
-    });
-
-    const targetMonths = generateMonthListFrom2025();
-    logD(`Bắt đầu quét ${targetMonths.length} tháng từ ${targetMonths[0].key} đến ${targetMonths[targetMonths.length - 1].key}...`);
+    logD(`Bắt đầu quét các gói nén từ ${CFG.zipPrefix}2025.zip đến ${CFG.zipPrefix}${endYear}.zip...`);
 
     const records = [];
     const loadedMonths = [];
     let missingCount = 0;
 
-    for (const mInfo of targetMonths) {
-      const actualFileName = fileByMonthKey[mInfo.key];
-      if (!actualFileName) {
+    for (let y = 2025; y <= endYear; y++) {
+      const zipFileName = `${CFG.zipPrefix}${y}.zip`;
+      $('#status').textContent = `Đang tải ${zipFileName}...`;
+
+      const { data: zipBlob, error: zErr } = await sb.storage.from(CFG.bucket).download(zipFileName);
+      if (zErr || !zipBlob) {
         missingCount++;
-        logD(`không tìm thấy file ${mInfo.expectedFile}`, 'log-warn');
+        logD(`không tìm thấy file ${zipFileName}`, 'log-warn');
         continue;
       }
 
-      $('#status').textContent = `Đang xử lý file ${actualFileName}...`;
-      const { data: fileBlob, error: dlErr } = await sb.storage.from(CFG.bucket).download(actualFileName);
-      if (dlErr || !fileBlob) {
-        missingCount++;
-        logD(`không tìm thấy file ${actualFileName}`, 'log-warn');
-        continue;
+      const mbStr = (zipBlob.size / (1024 * 1024)).toFixed(2);
+      logD(`Đã tải ${zipFileName} (${mbStr} MB), đang giải nén...`);
+      const zip = await JSZip.loadAsync(await zipBlob.arrayBuffer());
+
+      const maxM = (y === endYear) ? endMonthCurrYear : 12;
+      for (let m = 1; m <= maxM; m++) {
+        const monthKey = `${y}.${String(m).padStart(2, '0')}`;
+        const expectedJson = `${monthKey}.json`;
+        const entry = findJsonEntryInZip(zip, monthKey);
+
+        if (!entry) {
+          missingCount++;
+          logD(`không tìm thấy file ${expectedJson} trong ${zipFileName}`, 'log-warn');
+          continue;
+        }
+
+        $('#status').textContent = `Đang xử lý ${zipFileName} -> ${expectedJson}...`;
+        const jsonStr = await entry.async('string');
+        const parsed = JSON.parse(jsonStr);
+
+        let rowCount = 0;
+
+        // Xử lý trực tiếp dạng bảng nén { cols, rows } (nhanh & tiết kiệm RAM)
+        if (parsed && Array.isArray(parsed.cols) && Array.isArray(parsed.rows)) {
+          const cols = parsed.cols;
+          const idxLine    = findColIdx(cols, /^product.*line.*desc/i);
+          const idxItem    = findColIdx(cols, /^item.*number$|^item.*code$|^mã.*vật.*tư|^sku$/i);
+          const idxItemDes = findColIdx(cols, /^item.*number.*desc|^item.*desc|^tên.*vật.*tư|^tên.*sản.*phẩm/i);
+          const idxUom     = findColIdx(cols, /^unit.*of.*measure$|^đơn.*vị/i);
+          const idxNet     = findColIdx(cols, /^net.*sales$|^doanh.*thu$/i);
+          const idxQty     = findColIdx(cols, /^qty.*invoiced$|^sales.*qty$|^số.*lượng$/i);
+          const idxHQ      = findColIdx(cols, /^hq$/i);
+          const idxArea2   = findColIdx(cols, /^area\s*2$/i);
+          const idxArea1   = findColIdx(cols, /^area|^vùng/i);
+          const idxProv2   = findColIdx(cols, /^province\s*2$/i);
+          const idxProv1   = findColIdx(cols, /^province|^tỉnh/i);
+          const idxCT2     = findColIdx(cols, /^customer.*type\s*2$/i);
+          const idxCT1     = findColIdx(cols, /^customer.*type$|^loại.*khách$/i);
+          const idxShipTo  = findColIdx(cols, /^ship[\-\s]*to$/i);
+          const idxBillTo  = findColIdx(cols, /^bill[\-\s]*to$/i);
+
+          const rowsArr = parsed.rows;
+          for (let i = 0; i < rowsArr.length; i++) {
+            const r = rowsArr[i];
+            const itemRaw = idxItem >= 0 ? r[idxItem] : null;
+            if (itemRaw === null || itemRaw === undefined || String(itemRaw).trim() === '') continue;
+
+            const itemStr = String(itemRaw).trim();
+            const uom = idxUom >= 0 ? String(r[idxUom] || '').trim() : '';
+            const netSales = idxNet >= 0 ? parseNum(r[idxNet]) : 0;
+            const qtyInv = idxQty >= 0 ? parseNum(r[idxQty]) : 0;
+
+            const line = normalizeProductLine(idxLine >= 0 ? r[idxLine] : '');
+            const hq = normalizeHQ(idxHQ >= 0 ? r[idxHQ] : '');
+
+            const areaRaw = (idxArea2 >= 0 && r[idxArea2]) ? r[idxArea2] : (idxArea1 >= 0 ? r[idxArea1] : '');
+            const area = String(areaRaw || 'Other').trim() || 'Other';
+
+            const provRaw = (idxProv2 >= 0 && r[idxProv2]) ? r[idxProv2] : (idxProv1 >= 0 ? r[idxProv1] : '');
+            const prov = String(provRaw || 'Other').trim() || 'Other';
+
+            const ctRawVal = (idxCT2 >= 0 && r[idxCT2]) ? r[idxCT2] : (idxCT1 >= 0 ? r[idxCT1] : '');
+            const cusTypeRaw = String(ctRawVal || '').trim();
+            const channel = classifyChannel(cusTypeRaw);
+            const mtCusType = channel === 'MT' ? normalizeMTCustomerType(cusTypeRaw) : '';
+
+            const shipVal = (idxShipTo >= 0 && r[idxShipTo]) ? r[idxShipTo] : (idxBillTo >= 0 ? r[idxBillTo] : '');
+            const shipTo = String(shipVal || '').trim();
+
+            const isDisc = isDiscountRow(itemStr, uom);
+            const isFOC = !isDisc && /-01$/i.test(itemStr);
+            const baseSku = isDisc ? 'Discount' : cleanSku(itemStr);
+            const rawItemDesc = idxItemDes >= 0 ? String(r[idxItemDes] || '').trim() : '';
+            const mData = masterMap.get(baseSku) || {};
+            const skuName = isDisc ? 'Discount' : (skuMap[baseSku] || rawItemDesc || mData.name || baseSku);
+            const mtThDesc = isDisc ? 'Discount' : (rawItemDesc || (isFOC ? `${skuName} - KM` : skuName));
+            const ctn = isDisc ? 0 : getCartonQty(baseSku, qtyInv, uom);
+
+            records.push({
+              year: y,
+              month: m,
+              monthKey,
+              line,
+              hq,
+              area,
+              prov,
+              channel,
+              mtCusType,
+              shipTo,
+              isDisc,
+              isFOC,
+              baseSku,
+              skuName,
+              mtThDesc,
+              netSales,
+              ctn
+            });
+            rowCount++;
+          }
+        } else if (Array.isArray(parsed)) {
+          // Fallback nếu file JSON lưu dạng mảng object [{...}]
+          parsed.forEach(r => {
+            const itemRaw = getCol(r, /^item.*number$|^item.*code$|^mã.*vật.*tư|^sku$/i);
+            if (itemRaw === null || itemRaw === undefined || String(itemRaw).trim() === '') return;
+
+            const itemStr = String(itemRaw).trim();
+            const uom = String(getCol(r, /^unit.*of.*measure$|^đơn.*vị/i) || '').trim();
+            const netSales = parseNum(getCol(r, /^net.*sales$|^doanh.*thu$/i));
+            const qtyInv = parseNum(getCol(r, /^qty.*invoiced$|^sales.*qty$|^số.*lượng$/i));
+
+            const line = normalizeProductLine(getCol(r, /^product.*line.*desc/i));
+            const hq = normalizeHQ(getCol(r, /^hq$/i));
+            const area = String(getCol(r, /^area\s*2$/i) || getCol(r, /^area|^vùng/i) || 'Other').trim() || 'Other';
+            const prov = String(getCol(r, /^province\s*2$/i) || getCol(r, /^province|^tỉnh/i) || 'Other').trim() || 'Other';
+            const cusTypeRaw = String(getCol(r, /^customer.*type\s*2$/i) || getCol(r, /^customer.*type$|^loại.*khách$/i) || '').trim();
+            const channel = classifyChannel(cusTypeRaw);
+            const mtCusType = channel === 'MT' ? normalizeMTCustomerType(cusTypeRaw) : '';
+            const shipTo = String(getCol(r, /^ship[\-\s]*to$/i) || getCol(r, /^bill[\-\s]*to$/i) || '').trim();
+
+            const isDisc = isDiscountRow(itemStr, uom);
+            const isFOC = !isDisc && /-01$/i.test(itemStr);
+            const baseSku = isDisc ? 'Discount' : cleanSku(itemStr);
+            const rawItemDesc = String(getCol(r, /^item.*number.*desc|^item.*desc|^tên.*vật.*tư|^tên.*sản.*phẩm/i) || '').trim();
+            const mData = masterMap.get(baseSku) || {};
+            const skuName = isDisc ? 'Discount' : (skuMap[baseSku] || rawItemDesc || mData.name || baseSku);
+            const mtThDesc = isDisc ? 'Discount' : (rawItemDesc || (isFOC ? `${skuName} - KM` : skuName));
+            const ctn = isDisc ? 0 : getCartonQty(baseSku, qtyInv, uom);
+
+            records.push({
+              year: y,
+              month: m,
+              monthKey,
+              line,
+              hq,
+              area,
+              prov,
+              channel,
+              mtCusType,
+              shipTo,
+              isDisc,
+              isFOC,
+              baseSku,
+              skuName,
+              mtThDesc,
+              netSales,
+              ctn
+            });
+            rowCount++;
+          });
+        }
+
+        loadedMonths.push({ year: y, month: m, key: monthKey });
+        logD(`  -> Đã nạp ${expectedJson}: ${rowCount.toLocaleString('vi-VN')} dòng.`);
       }
-
-      logD(`Đang xử lý file: ${actualFileName}`);
-      const wb = XLSX.read(await fileBlob.arrayBuffer(), { type: 'array' });
-      const sheet = wb.Sheets[wb.SheetNames[0]];
-      const raw = XLSX.utils.sheet_to_json(sheet, { defval: null });
-
-      let rowCount = 0;
-      raw.forEach(r => {
-        const rawLineDesc = getCol(r, /^product.*line.*desc/i);
-        const itemRaw = getCol(r, /^item.*number$|^item.*code$|^mã.*vật.*tư|^sku$/i);
-        if (itemRaw === null || itemRaw === undefined || String(itemRaw).trim() === '') return;
-
-        const itemStr = String(itemRaw).trim();
-        const uom = String(getCol(r, /^unit.*of.*measure$|^đơn.*vị/i) || '').trim();
-        const netSales = parseNum(getCol(r, /^net.*sales$|^doanh.*thu$/i));
-        const qtyInv = parseNum(getCol(r, /^qty.*invoiced$|^sales.*qty$|^số.*lượng$/i));
-
-        const line = normalizeProductLine(rawLineDesc);
-        const hq = normalizeHQ(getCol(r, /^hq$/i));
-        const area = String(getCol(r, /^area\s*2$/i) || getCol(r, /^area|^vùng/i) || 'Other').trim() || 'Other';
-        const prov = String(getCol(r, /^province\s*2$/i) || getCol(r, /^province|^tỉnh/i) || 'Other').trim() || 'Other';
-
-        const cusTypeRaw = String(getCol(r, /^customer.*type\s*2$/i) || getCol(r, /^customer.*type$|^loại.*khách$/i) || '').trim();
-        const channel = classifyChannel(cusTypeRaw);
-        const mtCusType = channel === 'MT' ? normalizeMTCustomerType(cusTypeRaw) : '';
-        const shipTo = String(getCol(r, /^ship[\-\s]*to$/i) || getCol(r, /^bill[\-\s]*to$/i) || '').trim();
-
-        const isDisc = isDiscountRow(itemStr, uom);
-        const isFOC = !isDisc && /-01$/i.test(itemStr);
-        const baseSku = isDisc ? 'Discount' : cleanSku(itemStr);
-        const rawItemDesc = String(getCol(r, /^item.*number.*desc|^item.*desc|^tên.*vật.*tư|^tên.*sản.*phẩm/i) || '').trim();
-        const mData = masterMap.get(baseSku) || {};
-        const skuName = isDisc ? 'Discount' : (skuMap[baseSku] || rawItemDesc || mData.name || baseSku);
-        // Tên giữ nguyên phân biệt -KM cho sheet MT th (2)
-        const mtThDesc = isDisc ? 'Discount' : (rawItemDesc || (isFOC ? `${skuName} - KM` : skuName));
-        const ctn = isDisc ? 0 : getCartonQty(baseSku, qtyInv, uom);
-
-        records.push({
-          year: mInfo.year,
-          month: mInfo.month,
-          monthKey: mInfo.key,
-          line,
-          hq,
-          area,
-          prov,
-          channel,
-          mtCusType,
-          shipTo,
-          isDisc,
-          isFOC,
-          baseSku,
-          skuName,
-          mtThDesc,
-          netSales,
-          ctn
-        });
-        rowCount++;
-      });
-
-      loadedMonths.push(mInfo);
-      logD(`-> Hoàn tất ${actualFileName}: ${rowCount.toLocaleString('vi-VN')} dòng.`);
     }
 
     RAW_RECORDS = records;
     LOADED_MONTHS = loadedMonths;
 
-    // Xác định danh sách năm và tháng mới nhất của năm cuối
     const yearsSet = new Set(loadedMonths.map(x => x.year));
     if (yearsSet.size === 0) {
       yearsSet.add(2025);
@@ -595,8 +664,8 @@ async function loadAllData() {
     renderActiveSheet();
 
     $('#btnExport').disabled = RAW_RECORDS.length === 0;
-    $('#status').textContent = `Hoàn tất! Đã nạp ${loadedMonths.length} file (${RAW_RECORDS.length.toLocaleString('vi-VN')} dòng), bỏ qua ${missingCount} file không tìm thấy.`;
-    logD(`THÀNH CÔNG! Tổng cộng ${loadedMonths.length} tháng có dữ liệu, ${missingCount} tháng không tìm thấy file. Sẵn sàng xem và xuất Excel.`, 'log-ok');
+    $('#status').textContent = `Hoàn tất! Đã nạp ${loadedMonths.length} tháng (${RAW_RECORDS.length.toLocaleString('vi-VN')} dòng), bỏ qua ${missingCount} mục không tìm thấy.`;
+    logD(`THÀNH CÔNG! Tổng cộng ${loadedMonths.length} tháng có dữ liệu, ${missingCount} mục không tìm thấy. Sẵn sàng xem và xuất Excel.`, 'log-ok');
   } catch (e) {
     console.error(e);
     $('#status').className = 'status-msg err';
@@ -625,9 +694,7 @@ function populateLineFilter() {
 }
 
 // ======================== TIME COLUMNS & GROWTH ========================
-// Tạo cấu trúc cột thời gian: cho mỗi năm 12 tháng + Total năm, cuối cùng là % Grow
 function buildTimeColumns(style = 'short') {
-  // style: 'short' -> Jan..Dec; 'dot' -> 1.2025..12.2025 (cho TT Out, TT active)
   const cols = [];
   REPORT_YEARS.forEach((y, idx) => {
     for (let m = 1; m <= 12; m++) {
@@ -678,7 +745,6 @@ function computeRowValues(monthMap, timeCols, isUniqueSet = false) {
     }
   });
 
-  // Tính % Grow: so sánh YTD của năm cuối cùng (LATEST_YEAR) với cùng kỳ 1..LATEST_MONTH_NUM của năm liền trước
   if (REPORT_YEARS.length >= 2) {
     const prevY = REPORT_YEARS[REPORT_YEARS.length - 2];
     const currY = LATEST_YEAR;
@@ -742,25 +808,20 @@ function unionSetMaps(mapsList) {
 }
 
 // ======================== SKU SHEET BUILDER ========================
-// Dùng chung cho SKU-S(A), SKU-V(A), SKU-S(C), SKU-V(C), SKU-S(TT), SKU-V(TT), SKU-S(MT), SKU-V(MT)
 function buildSkuMatrixSheet(records, { mode, splitBy, lineLabel }) {
-  // mode: 'sales' | 'vol'
-  // splitBy: 'hq' (Hanoi, HCMC) | 'channel' (MT, TT)
   const timeCols = buildTimeColumns('short');
   const isSales = (mode === 'sales');
   const field = isSales ? 'netSales' : 'ctn';
 
-  // Thu thập danh sách SKU hợp lệ & tên chuẩn
   const skuInfo = new Map();
   records.forEach(r => {
     if (r.isDisc) return;
     if (!skuInfo.has(r.baseSku)) {
-      const wg = extractWeightGroup(r.skuName, r.line);
+      const wg = extractWeightGroup(r.skuName);
       skuInfo.set(r.baseSku, { sku: r.baseSku, name: r.skuName, wg });
     }
   });
 
-  // Gom nhóm SKU theo trọng lượng (giảm dần: 150g -> 50g -> 20g -> Other)
   const wgMap = new Map();
   skuInfo.forEach(info => {
     if (!wgMap.has(info.wg.key)) {
@@ -772,10 +833,10 @@ function buildSkuMatrixSheet(records, { mode, splitBy, lineLabel }) {
   weightGroups.forEach(wg => wg.skus.sort((a, b) => a.sku.localeCompare(b.sku)));
 
   const groups = splitBy === 'hq' ? ['Hanoi', 'HCMC'] : ['MT', 'TT'];
-  const agg = {};       // `${grp}|${sku}` -> { monthKey: val }
-  const discAgg = {};   // `${grp}` -> { monthKey: val }
-  const natAgg = {};    // `${sku}` -> { monthKey: val }
-  const natDisc = {};   // { monthKey: val }
+  const agg = {};
+  const discAgg = {};
+  const natAgg = {};
+  const natDisc = {};
 
   records.forEach(r => {
     const grp = splitBy === 'hq' ? r.hq : r.channel;
@@ -841,7 +902,6 @@ function buildSkuMatrixSheet(records, { mode, splitBy, lineLabel }) {
 
   groups.forEach(g => pushBlock(g, false));
 
-  // Grand Total sau 2 nhóm
   const grandMap = sumMaps(grpTotalMaps);
   rows.push({
     type: 'grand',
@@ -849,7 +909,6 @@ function buildSkuMatrixSheet(records, { mode, splitBy, lineLabel }) {
     vals: computeRowValues(grandMap, timeCols)
   });
 
-  // Khoảng trắng + Block Nationwide giống hệt Mix performance.xlsx
   rows.push({ type: 'spacer', left: ['', '', ''], vals: {} });
   pushBlock('Nationwide', true);
 
@@ -866,7 +925,7 @@ function buildTTSheet(records) {
   const timeCols = buildTimeColumns('short');
   const ttRecs = records.filter(r => r.channel === 'TT');
 
-  const agg = {}; // `${hq}|${area}` -> monthMap
+  const agg = {};
   const areasByHQ = { Hanoi: new Set(), HCMC: new Set() };
 
   ttRecs.forEach(r => {
@@ -1028,13 +1087,11 @@ function buildMTSheet(records) {
 
 // ======================== MT th (2) & MT-V (VOLUME BY CUSTOMER & SKU) ========================
 function buildMTVolDetailSheet(records, splitKM) {
-  // splitKM = true -> MT th (2): tách riêng dòng thường và dòng -KM, sắp xếp Customer Type theo A-Z
-  // splitKM = false -> MT-V: gộp chung SKU gốc + FOC (-01), sắp xếp Customer Type theo doanh số giảm dần
   const timeCols = buildTimeColumns('short');
   const mtRecs = records.filter(r => r.channel === 'MT' && !r.isDisc);
 
   const salesByCus = {};
-  const cusSkuMap = {}; // cusType -> Map(rowKey -> { sku, desc, monthMap })
+  const cusSkuMap = {};
 
   mtRecs.forEach(r => {
     salesByCus[r.mtCusType] = (salesByCus[r.mtCusType] || 0) + r.netSales;
@@ -1110,26 +1167,22 @@ function buildSumSheet(records, ttSheet, mtSheet) {
   });
 
   const rows = [];
-  // Block 1: MT vs TT
   rows.push({ type: 'data', left: ['Total MT', '', ''], vals: computeRowValues(chAgg.MT, timeCols) });
   rows.push({ type: 'data', left: ['Total TT', '', ''], vals: computeRowValues(chAgg.TT, timeCols) });
   rows.push({ type: 'grand', left: ['Grand Total', '', ''], vals: computeRowValues(sumMaps([chAgg.MT, chAgg.TT]), timeCols) });
 
-  // Block 2: Hanoi vs HCMC
   rows.push({ type: 'spacer', left: ['', '', ''], vals: {} });
   rows.push({ type: 'subhdr-m', left: ['HQ', 'New code', 'Item Description'], vals: {} });
   rows.push({ type: 'data', left: ['Total Hanoi', '', ''], vals: computeRowValues(hqAgg.Hanoi, timeCols) });
   rows.push({ type: 'data', left: ['Total HCMC', '', ''], vals: computeRowValues(hqAgg.HCMC, timeCols) });
   rows.push({ type: 'grand', left: ['Grand Total', '', ''], vals: computeRowValues(sumMaps([hqAgg.Hanoi, hqAgg.HCMC]), timeCols) });
 
-  // Block 3: TT Area Breakdown
   rows.push({ type: 'spacer', left: ['', '', ''], vals: {} });
   rows.push({ type: 'subhdr-m', left: ['HQ', '', 'Area'], vals: {} });
   ttSheet.rows.forEach(r => {
     rows.push({ type: r.type, left: [r.left[0], '', r.left[1]], vals: r.vals });
   });
 
-  // Block 4: MT Customer Type Breakdown
   rows.push({ type: 'spacer', left: ['', '', ''], vals: {} });
   rows.push({ type: 'subhdr-m', left: ['', '', 'Customer Type'], vals: {} });
   mtSheet.rows.forEach(r => {
@@ -1217,7 +1270,6 @@ function renderActiveSheet() {
   };
 
   let html = '<table><thead>';
-  // Header row 1: Years
   html += '<tr class="hdr-year">';
   leftHeaders.forEach((_, idx) => {
     const cls = `sticky-c${idx + 1}` + (idx === leftCount - 1 ? ' sticky-last' : '');
@@ -1228,7 +1280,6 @@ function renderActiveSheet() {
   });
   html += '</tr>';
 
-  // Header row 2: Months & Labels
   html += '<tr class="hdr-month">';
   leftHeaders.forEach((h, idx) => {
     const cls = `sticky-c${idx + 1}` + (idx === leftCount - 1 ? ' sticky-last' : '');
@@ -1345,11 +1396,8 @@ function exportAllSheetsExcel() {
     const totalCols = leftCount + timeCols.length;
     const aoa = [];
 
-    // Row 1: blank (đúng layout Mix performance bắt đầu từ Row 2)
     aoa.push(Array(totalCols).fill(''));
-    // Row 2: Years
     aoa.push([...Array(leftCount).fill(''), ...timeCols.map(c => c.yearLabel)]);
-    // Row 3: Column headers
     aoa.push([...leftHeaders, ...timeCols.map(c => c.monthLabel)]);
 
     const rowMeta = ['blank', 'hdr-y', 'hdr-m'];
@@ -1380,7 +1428,6 @@ function exportAllSheetsExcel() {
 
     const ws = XLSX.utils.aoa_to_sheet(aoa);
 
-    // Áp dụng định dạng số, màu nền, in đậm
     const numFmtStr = numFormat === 'sales' ? '#,##0' : (numFormat === 'int' ? '#,##0' : '#,##0.00');
     const range = XLSX.utils.decode_range(ws['!ref']);
 
@@ -1427,7 +1474,6 @@ function exportAllSheetsExcel() {
       }
     }
 
-    // Đặt độ rộng cột hợp lý
     ws['!cols'] = [];
     for (let C = 0; C < totalCols; C++) {
       if (C < leftCount) {
