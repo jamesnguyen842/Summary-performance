@@ -1,0 +1,1461 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Báo Cáo Mix Performance (All Product Lines)</title>
+<link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;500;600;700&family=Raleway:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #f2f7f5;
+  --fg: #2b3d36;
+  --mut: #688478;
+  --card: #ffffff;
+  --line: #cddcd6;
+  --ac: #34645c;
+  --ac2: #d6e5df;
+  --ac-hover: #264a44;
+  --sub-bg: #eef5f2;
+  --tot-bg: #d9ebe4;
+  --grand-bg: #34645c;
+  --shadow: 0px 8px 24px rgba(52, 100, 92, 0.1);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 13px/1.45 "Open Sans", sans-serif; }
+[hidden] { display: none !important; }
+
+header {
+  display: flex; align-items: center; gap: 12px;
+  padding: 14px 28px; background: var(--card); border-bottom: 1px solid var(--line);
+}
+header h1 { font-size: 20px; margin: 0; font-family: "Raleway", sans-serif; color: var(--ac); flex: 1; }
+.btn-outline {
+  background: transparent; border: 1px solid var(--line); color: var(--fg);
+  padding: 6px 12px; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 12px;
+}
+.btn-outline:hover { background: var(--ac2); }
+
+.controls {
+  display: flex; gap: 12px; padding: 14px 28px; flex-wrap: wrap; align-items: center;
+  background: var(--ac2); border-bottom: 1px solid var(--line);
+}
+button.btn-load {
+  padding: 9px 18px; background: var(--ac); color: #fff; border: none;
+  border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 13px;
+}
+button.btn-load:hover:not(:disabled) { background: var(--ac-hover); }
+button.btn-load:disabled { opacity: 0.6; cursor: not-allowed; }
+
+button.btn-excel {
+  padding: 9px 18px; background: #1d6f42; color: #fff; border: none;
+  border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 13px;
+}
+button.btn-excel:hover:not(:disabled) { background: #155532; }
+button.btn-excel:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.status-msg { font-size: 13px; color: #1e4620; font-weight: 600; }
+.status-msg.err { color: #c0392b; }
+
+.filters {
+  display: flex; gap: 16px; padding: 12px 28px; flex-wrap: wrap; align-items: flex-end;
+  background: var(--card); border-bottom: 2px solid var(--line);
+}
+.filters label {
+  display: flex; flex-direction: column; gap: 4px;
+  font-size: 11px; font-weight: 700; color: var(--mut); text-transform: uppercase;
+}
+select, input {
+  padding: 7px 12px; border: 1px solid var(--line); border-radius: 8px;
+  font-size: 13px; min-width: 180px; background: #fff; color: var(--fg);
+}
+
+main { padding: 16px 28px 28px; }
+
+.tabs-bar {
+  display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: nowrap;
+  overflow-x: auto; padding-bottom: 4px;
+}
+.tab-btn {
+  padding: 7px 13px; background: var(--card); color: var(--fg);
+  border: 1px solid var(--line); border-radius: 7px; font-weight: 600;
+  font-size: 12px; cursor: pointer; white-space: nowrap; transition: all 0.12s ease;
+}
+.tab-btn:hover { background: var(--ac2); }
+.tab-btn.active { background: var(--ac); color: #fff; border-color: var(--ac); }
+
+.sheet-info {
+  font-size: 12px; color: var(--mut); margin-bottom: 8px;
+  display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+}
+
+.wrap {
+  max-height: 62vh; overflow: auto; background: var(--card);
+  border-radius: 10px; box-shadow: var(--shadow); border: 1px solid var(--line);
+}
+
+table { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; font-size: 12px; }
+th, td {
+  padding: 6px 10px; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line);
+  white-space: nowrap;
+}
+thead th {
+  background: var(--ac); color: #fff; font-weight: 600; text-align: center;
+  position: sticky; z-index: 4;
+}
+thead tr.hdr-year th { top: 0; background: #264a44; font-size: 11px; padding: 5px 8px; }
+thead tr.hdr-month th { top: 27px; }
+
+td.num { text-align: right; font-variant-numeric: tabular-nums; }
+td.txt { text-align: left; }
+td.pct-pos { color: #155724; font-weight: 600; }
+td.pct-neg { color: #b71c1c; font-weight: 600; }
+
+/* Sticky left columns */
+.sticky-c1, .sticky-c2, .sticky-c3 { position: sticky; background: #fff; z-index: 2; }
+thead .sticky-c1, thead .sticky-c2, thead .sticky-c3 { z-index: 6; background: var(--ac); }
+thead tr.hdr-year .sticky-c1, thead tr.hdr-year .sticky-c2, thead tr.hdr-year .sticky-c3 { background: #264a44; }
+.sticky-last { box-shadow: 2px 0 5px rgba(52, 100, 92, 0.14); }
+
+/* Row styles */
+tr.row-section td {
+  background: #264a44 !important; color: #fff !important; font-weight: 700; text-align: left;
+}
+tr.row-spacer td {
+  background: var(--bg) !important; height: 14px; border-left: none; border-right: none;
+}
+tr.row-subtotal td { background: var(--sub-bg) !important; font-weight: 700; color: #1b3a34; }
+tr.row-total td { background: var(--tot-bg) !important; font-weight: 700; color: #12302b; }
+tr.row-grand td { background: var(--grand-bg) !important; font-weight: 700; color: #fff !important; }
+tr.row-grand td.pct-pos, tr.row-grand td.pct-neg { color: #fff !important; }
+tr.row-discount td { background: #fff8e6 !important; color: #8a5300; font-style: italic; font-weight: 600; }
+tr.row-subhdr-y td { background: #264a44 !important; color: #fff !important; font-weight: 700; text-align: center; }
+tr.row-subhdr-m td { background: var(--ac) !important; color: #fff !important; font-weight: 600; text-align: center; }
+
+/* Log box (always kept visible) */
+.log-panel {
+  margin-top: 18px; border-radius: 8px; overflow: hidden;
+  border: 1px solid #333; background: #1b1f1e;
+}
+.log-header {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 7px 14px; background: #262c2a; color: #cfe3dc;
+  font-size: 12px; font-weight: 600;
+}
+#debugView {
+  padding: 12px 14px; color: #9ef0b5; font-family: Consolas, Monaco, monospace;
+  font-size: 12px; line-height: 1.55; max-height: 220px; overflow-y: auto;
+}
+.log-warn { color: #ffd166; }
+.log-err { color: #ff6b6b; }
+.log-ok { color: #6ef2a5; font-weight: 700; }
+</style>
+</head>
+<body>
+<div id="app" hidden>
+  <header>
+    <h1>Báo Cáo Mix Performance (Toàn Ngành Hàng)</h1>
+    <button class="btn-outline" onclick="logout()">Đăng xuất</button>
+  </header>
+
+  <div class="controls">
+    <button class="btn-load" id="btnLoad" onclick="loadAllData()">Tải &amp; Xử lý Dữ liệu (từ 01/2025)</button>
+    <button class="btn-excel" id="btnExport" onclick="exportAllSheetsExcel()" disabled>Tải Excel (Toàn bộ 15 Sheet)</button>
+    <span id="status" class="status-msg"></span>
+  </div>
+
+  <div class="filters">
+    <label>Ngành hàng
+      <select id="fLine">
+        <option value="ALL">Tất cả ngành hàng</option>
+      </select>
+    </label>
+    <label>Tìm nhanh trong bảng
+      <input type="text" id="fSearch" placeholder="Gõ mã SKU, tên SP, KH, Area...">
+    </label>
+  </div>
+
+  <main>
+    <div class="tabs-bar" id="tabsBar"></div>
+    <div class="sheet-info">
+      <span id="sheetTitleInfo">Chưa có dữ liệu. Nhấn "Tải &amp; Xử lý Dữ liệu" để bắt đầu.</span>
+      <span id="sheetNoteInfo"></span>
+    </div>
+    <div class="wrap" id="tableView">
+      <div style="padding: 36px; text-align: center; color: var(--mut); font-style: italic;">
+        Vui lòng nhấn "Tải &amp; Xử lý Dữ liệu (từ 01/2025)" để nạp dữ liệu từ hệ thống...
+      </div>
+    </div>
+
+    <div class="log-panel">
+      <div class="log-header">
+        <span>Log Chẩn đoán &amp; Trạng thái nạp file (giữ log cố định)</span>
+        <button class="btn-outline" style="color:#cfe3dc; border-color:#495a55; padding:2px 8px;" onclick="toggleLog()">Thu gọn / Mở rộng</button>
+      </div>
+      <div id="debugView">Log Chẩn đoán đã sẵn sàng. Bấm nút "Tải &amp; Xử lý Dữ liệu" để quét các file từ 2025.01 đến nay...</div>
+    </div>
+  </main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+
+<script>
+// ======================== CONFIG & AUTH ========================
+const CFG = {
+  url: 'https://didthuazwmuxddlxhkob.supabase.co',
+  key: 'sb_publishable_qDGjgGQ06a5w8_DM903-UQ_cMEuI-lw',
+  bucket: 'qad',
+  planUrl: 'https://script.google.com/macros/s/AKfycbyqGQoY8K6mCNxNq_sUjlzN-PdgH-DqnfKG-J15XGHAi2eJcIlQqtT5iszbaE0Sg7pLoQ/exec'
+};
+const HOME_URL = 'https://jamesnguyen842.github.io/Summary-MKT-Report/';
+
+const SHEET_ORDER = [
+  'Sum',
+  'SKU-S(A)',
+  'SKU-V(A)',
+  'SKU-S(C)',
+  'SKU-V(C)',
+  'TT',
+  'SKU-S(TT)',
+  'SKU-V(TT)',
+  'TT Out',
+  'TT active',
+  'MT',
+  'MT th (2)',
+  'SKU-S(MT)',
+  'SKU-V(MT)',
+  'MT-V'
+];
+
+const MONTH_NAMES = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const HANOI_AREA_ORDER = ['North Coast', 'North West', 'North East', 'Ha Noi'];
+const HCMC_AREA_ORDER  = ['Central', 'Eastern', 'HCMC', 'HLEC', 'North Mekong', 'South Mekong', 'Highland'];
+
+const sb = supabase.createClient(CFG.url, CFG.key);
+const $ = s => document.querySelector(s);
+
+let RAW_RECORDS = [];        // Toàn bộ bản ghi đã chuẩn hóa từ tất cả các tháng
+let LOADED_MONTHS = [];      // Danh sách tháng YYYY.MM thực tế đã đọc được
+let REPORT_YEARS = [2025, 2026]; // Các năm hiển thị cột
+let LATEST_YEAR = 2026;
+let LATEST_MONTH_NUM = 12;   // Tháng cuối cùng có dữ liệu của LATEST_YEAR (dùng cho % Grow cùng kỳ)
+let ACTIVE_SHEET = 'Sum';
+let BUILT_SHEETS = {};       // Cache dữ liệu 15 sheet theo bộ lọc ngành hàng hiện tại
+let debugLines = [];
+
+function logD(msg, cls = '') {
+  const ts = new Date().toLocaleTimeString('vi-VN');
+  const html = cls ? `<div class="${cls}">[${ts}] &gt; ${msg}</div>` : `<div>[${ts}] &gt; ${msg}</div>`;
+  debugLines.push(html);
+  const el = $('#debugView');
+  if (el) {
+    el.innerHTML = debugLines.join('');
+    el.scrollTop = el.scrollHeight;
+  }
+  console.log(msg);
+}
+
+function toggleLog() {
+  const el = $('#debugView');
+  el.hidden = !el.hidden;
+}
+
+async function checkAuth() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) {
+    window.location.replace(HOME_URL);
+    return;
+  }
+  $('#app').hidden = false;
+  renderTabsBar();
+}
+
+sb.auth.onAuthStateChange((event, session) => {
+  if (event === 'SIGNED_OUT' || !session) {
+    window.location.replace(HOME_URL);
+  }
+});
+
+async function logout() {
+  await sb.auth.signOut();
+  window.location.replace(HOME_URL);
+}
+
+checkAuth();
+
+// ======================== HELPERS ========================
+const getCol = (row, regex) => {
+  if (!row) return undefined;
+  const key = Object.keys(row).find(k => regex.test(String(k).trim().replace(/\s+/g, ' ')));
+  return key ? row[key] : undefined;
+};
+
+const parseNum = v => {
+  if (v == null || v === '') return 0;
+  if (typeof v === 'number') return isNaN(v) ? 0 : v;
+  const n = parseFloat(String(v).replace(/[,\s]/g, ''));
+  return isNaN(n) ? 0 : n;
+};
+
+const cleanSku = v => String(v ?? '').trim().replace(/-01$/i, '');
+
+function normalizeProductLine(rawDesc) {
+  let s = String(rawDesc || '').trim();
+  if (!s) return 'Other';
+  const u = s.toUpperCase();
+  if (u.includes('MIX')) return 'MIX';
+  if (u.includes('BITEEZ')) return 'BiteeZ';
+  if (u.includes('PARTEEZ')) return 'ParteeZ';
+  if (u.includes('DOUBLE') || u.includes('VERMICELLI')) return 'Vermicelli';
+  if (u.includes('YAPPY')) return 'Yappy';
+  if (u.includes('CANNED FISH')) return 'Canned Fish';
+  if (u.includes("E'MOS") || u.includes('EMOS')) return "E'mos Tissue";
+  if (u.includes('GAMBOL')) return 'Gambol Footwear';
+  if (u.includes('M150') || u.includes('M-150')) return 'M150 Energy Drink';
+  if (u.includes('RANONG')) return 'Ranong Tea';
+  if (u.includes('KIM CHI')) return 'ICB Kim Chi';
+  if (u.includes('SOYMILK UHT') || u.includes('SOYAMILK UHT')) return 'ICB Soymilk UHT';
+  if (u.includes('SOYMILK') || u.includes('SOYAMILK')) return 'ICB Soymilk';
+  if (u.includes('TOFU') || u.includes('ICHIBAN')) return 'ICB-Tofu';
+  if (u.includes('CELLOX')) return 'Cellox';
+  if (u.includes('KOH KAE')) return 'Koh Kae';
+  // Bỏ tiền tố "Promotion -" nếu là ngành hàng mới phát sinh
+  s = s.replace(/^promotion\s*-\s*/i, '').trim();
+  return s || 'Other';
+}
+
+function classifyChannel(cusTypeRaw) {
+  const u = String(cusTypeRaw || '').trim().toUpperCase();
+  if (u.includes('MODERN') || u.includes('E-COMMERCE') || u.includes('ECOMMERCE')) return 'MT';
+  return 'TT';
+}
+
+function normalizeHQ(hqRaw) {
+  const u = String(hqRaw || '').trim().toUpperCase();
+  if (u.includes('HANOI') || u.includes('HA NOI') || u.includes('NORTH') || u === 'HN') return 'Hanoi';
+  if (u.includes('HCMC') || u.includes('HCM') || u.includes('SOUTH')) return 'HCMC';
+  return String(hqRaw || '').trim() || 'Other';
+}
+
+function normalizeMTCustomerType(ctRaw) {
+  const s = String(ctRaw || '').trim();
+  if (!s) return 'Domestic: Modern Trade - Others';
+  if (/^domestic:/i.test(s)) return s;
+  return 'Domestic: ' + s;
+}
+
+function stripDomesticPrefix(s) {
+  return String(s || '').replace(/^Domestic:\s*/i, '').trim();
+}
+
+function isDiscountRow(itemStr, uomStr) {
+  const it = String(itemStr || '').trim().toUpperCase();
+  const u = String(uomStr || '').trim().toUpperCase();
+  if (u === '%' || u === 'VN') return true;
+  if (it.startsWith('CKCT') || /^MD\d*/i.test(it)) return true;
+  return false;
+}
+
+// Tách nhóm trọng lượng/quy cách để gom Subtotal giống Total Mix 150g / 50g / 20g
+function extractWeightGroup(skuName, lineName) {
+  const s = String(skuName || '');
+  const m = s.match(/(\d+(?:\.\d+)?)\s*(kg|g|gr|ml|l|pcs|p)\b/i);
+  if (m) {
+    let val = parseFloat(m[1]);
+    let unit = m[2].toLowerCase();
+    if (unit === 'gr') unit = 'g';
+    let sortVal = val;
+    if (unit === 'kg' || unit === 'l') sortVal = val * 1000;
+    const label = `${m[1]}${unit}`;
+    return { key: label.toLowerCase(), label, sortVal };
+  }
+  return { key: 'other', label: 'Other', sortVal: -1 };
+}
+
+// Sinh danh sách tất cả các tháng từ 2025.01 đến tháng hiện tại
+function generateMonthListFrom2025() {
+  const now = new Date();
+  const endY = Math.max(2025, now.getFullYear());
+  const endM = (endY === now.getFullYear()) ? (now.getMonth() + 1) : 12;
+  const list = [];
+  for (let y = 2025; y <= endY; y++) {
+    const maxM = (y === endY) ? endM : 12;
+    for (let m = 1; m <= maxM; m++) {
+      list.push({
+        year: y,
+        month: m,
+        key: `${y}.${String(m).padStart(2, '0')}`,
+        expectedFile: `${y}.${String(m).padStart(2, '0')}.xlsx`
+      });
+    }
+  }
+  return list;
+}
+
+function fmtSales(v) {
+  if (v === null || v === undefined || v === '') return '';
+  if (Math.abs(v) < 0.005) return '0';
+  return Math.round(v).toLocaleString('en-US');
+}
+
+function fmtVol(v) {
+  if (v === null || v === undefined || v === '') return '';
+  if (Math.abs(v) < 0.0005) return '0';
+  return Number(v.toFixed(2)).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+}
+
+function fmtInt(v) {
+  if (v === null || v === undefined || v === '') return '';
+  return Math.round(v).toLocaleString('en-US');
+}
+
+function fmtPct(v) {
+  if (v === null || v === undefined || isNaN(v) || !isFinite(v)) return '0.0%';
+  return (v * 100).toFixed(1) + '%';
+}
+
+// ======================== DATA LOADING ========================
+async function loadAllData() {
+  try {
+    debugLines = [];
+    $('#debugView').hidden = false;
+    $('#btnLoad').disabled = true;
+    $('#btnExport').disabled = true;
+    $('#status').className = 'status-msg';
+    $('#status').textContent = 'Đang tải cấu hình & dữ liệu...';
+
+    logD('Bắt đầu tải cấu hình mapping từ Google Apps Script (planUrl)...');
+    const res = await fetch(CFG.planUrl);
+    const json = await res.json();
+
+    const unitMap = {}, skuMap = {};
+    (json.unit || []).forEach(r => {
+      const uKey = String(getCol(r, /^unit.*of.*measure$/i) || Object.values(r)[0] || '').trim().toUpperCase();
+      const uType = String(getCol(r, /ea.*qty.*type/i) || '').trim();
+      if (uKey) unitMap[uKey] = uType;
+    });
+    (json.sku || []).forEach(r => {
+      const keys = Object.keys(r);
+      if (keys.length >= 2) {
+        const code = String(r[keys[0]] || '').trim().toUpperCase();
+        if (code) skuMap[cleanSku(code)] = String(r[keys[1]] || '').trim();
+      }
+    });
+    logD(`Đã tải mapping: ${Object.keys(unitMap).length} đơn vị tính, ${Object.keys(skuMap).length} SKU chuẩn.`);
+
+    // Tải master.xlsx
+    logD('Đang tải file master.xlsx từ bucket qad...');
+    const { data: masterBlob, error: mErr } = await sb.storage.from(CFG.bucket).download('master.xlsx');
+    if (mErr) throw new Error('Không tải được master.xlsx: ' + mErr.message);
+    const mWB = XLSX.read(await masterBlob.arrayBuffer(), { type: 'array' });
+    const masterRaw = XLSX.utils.sheet_to_json(mWB.Sheets[mWB.SheetNames[0]], { defval: null });
+
+    const masterMap = new Map();
+    masterRaw.forEach(r => {
+      const code = cleanSku(getCol(r, /^item.*code|^item.*number|^sku$|^mã/i));
+      if (!code) return;
+      const rawName = String(getCol(r, /^(tên|description)/i) || '').trim();
+      masterMap.set(code, {
+        name: rawName,
+        ea: {
+          1: +getCol(r, /^ea qty #1/i) || 1,
+          2: +getCol(r, /^ea qty #2/i) || 1,
+          3: +getCol(r, /^ea qty #3/i) || 1
+        }
+      });
+    });
+    logD(`Đã nạp master.xlsx: ${masterMap.size} mã sản phẩm.`);
+
+    const getCartonQty = (sku, qty, uom) => {
+      const baseSku = cleanSku(sku);
+      const m = masterMap.get(baseSku);
+      const u = String(uom || '').trim().toUpperCase();
+      const t = unitMap[u] || '';
+      const eaLevel = /3|cn|can/i.test(t) ? 3 : /2|pack/i.test(t) ? 2 : 1;
+      return m ? (qty / (m.ea[eaLevel] || 1)) : qty;
+    };
+
+    // Liệt kê danh sách file hiện có trong bucket qad (hỗ trợ khớp định dạng tên file)
+    const { data: bucketFiles, error: fErr } = await sb.storage.from(CFG.bucket).list('', { limit: 500 });
+    if (fErr) throw new Error('Không đọc được danh sách file trong bucket: ' + fErr.message);
+
+    const fileByMonthKey = {};
+    (bucketFiles || []).forEach(f => {
+      if (!f.name || !f.name.toLowerCase().endsWith('.xlsx')) return;
+      if (f.name.toLowerCase().includes('master') || f.name.startsWith('.')) return;
+      const m1 = f.name.match(/(\d{4})[\.\-_](\d{1,2})/);
+      const m2 = f.name.match(/(\d{1,2})[\.\-_](\d{4})/);
+      let key = null;
+      if (m1) key = `${m1[1]}.${String(m1[2]).padStart(2, '0')}`;
+      else if (m2) key = `${m2[2]}.${String(m2[1]).padStart(2, '0')}`;
+      if (key) fileByMonthKey[key] = f.name;
+    });
+
+    const targetMonths = generateMonthListFrom2025();
+    logD(`Bắt đầu quét ${targetMonths.length} tháng từ ${targetMonths[0].key} đến ${targetMonths[targetMonths.length - 1].key}...`);
+
+    const records = [];
+    const loadedMonths = [];
+    let missingCount = 0;
+
+    for (const mInfo of targetMonths) {
+      const actualFileName = fileByMonthKey[mInfo.key];
+      if (!actualFileName) {
+        missingCount++;
+        logD(`không tìm thấy file ${mInfo.expectedFile}`, 'log-warn');
+        continue;
+      }
+
+      $('#status').textContent = `Đang xử lý file ${actualFileName}...`;
+      const { data: fileBlob, error: dlErr } = await sb.storage.from(CFG.bucket).download(actualFileName);
+      if (dlErr || !fileBlob) {
+        missingCount++;
+        logD(`không tìm thấy file ${actualFileName}`, 'log-warn');
+        continue;
+      }
+
+      logD(`Đang xử lý file: ${actualFileName}`);
+      const wb = XLSX.read(await fileBlob.arrayBuffer(), { type: 'array' });
+      const sheet = wb.Sheets[wb.SheetNames[0]];
+      const raw = XLSX.utils.sheet_to_json(sheet, { defval: null });
+
+      let rowCount = 0;
+      raw.forEach(r => {
+        const rawLineDesc = getCol(r, /^product.*line.*desc/i);
+        const itemRaw = getCol(r, /^item.*number$|^item.*code$|^mã.*vật.*tư|^sku$/i);
+        if (itemRaw === null || itemRaw === undefined || String(itemRaw).trim() === '') return;
+
+        const itemStr = String(itemRaw).trim();
+        const uom = String(getCol(r, /^unit.*of.*measure$|^đơn.*vị/i) || '').trim();
+        const netSales = parseNum(getCol(r, /^net.*sales$|^doanh.*thu$/i));
+        const qtyInv = parseNum(getCol(r, /^qty.*invoiced$|^sales.*qty$|^số.*lượng$/i));
+
+        const line = normalizeProductLine(rawLineDesc);
+        const hq = normalizeHQ(getCol(r, /^hq$/i));
+        const area = String(getCol(r, /^area\s*2$/i) || getCol(r, /^area|^vùng/i) || 'Other').trim() || 'Other';
+        const prov = String(getCol(r, /^province\s*2$/i) || getCol(r, /^province|^tỉnh/i) || 'Other').trim() || 'Other';
+
+        const cusTypeRaw = String(getCol(r, /^customer.*type\s*2$/i) || getCol(r, /^customer.*type$|^loại.*khách$/i) || '').trim();
+        const channel = classifyChannel(cusTypeRaw);
+        const mtCusType = channel === 'MT' ? normalizeMTCustomerType(cusTypeRaw) : '';
+        const shipTo = String(getCol(r, /^ship[\-\s]*to$/i) || getCol(r, /^bill[\-\s]*to$/i) || '').trim();
+
+        const isDisc = isDiscountRow(itemStr, uom);
+        const isFOC = !isDisc && /-01$/i.test(itemStr);
+        const baseSku = isDisc ? 'Discount' : cleanSku(itemStr);
+        const rawItemDesc = String(getCol(r, /^item.*number.*desc|^item.*desc|^tên.*vật.*tư|^tên.*sản.*phẩm/i) || '').trim();
+        const mData = masterMap.get(baseSku) || {};
+        const skuName = isDisc ? 'Discount' : (skuMap[baseSku] || rawItemDesc || mData.name || baseSku);
+        // Tên giữ nguyên phân biệt -KM cho sheet MT th (2)
+        const mtThDesc = isDisc ? 'Discount' : (rawItemDesc || (isFOC ? `${skuName} - KM` : skuName));
+        const ctn = isDisc ? 0 : getCartonQty(baseSku, qtyInv, uom);
+
+        records.push({
+          year: mInfo.year,
+          month: mInfo.month,
+          monthKey: mInfo.key,
+          line,
+          hq,
+          area,
+          prov,
+          channel,
+          mtCusType,
+          shipTo,
+          isDisc,
+          isFOC,
+          baseSku,
+          skuName,
+          mtThDesc,
+          netSales,
+          ctn
+        });
+        rowCount++;
+      });
+
+      loadedMonths.push(mInfo);
+      logD(`-> Hoàn tất ${actualFileName}: ${rowCount.toLocaleString('vi-VN')} dòng.`);
+    }
+
+    RAW_RECORDS = records;
+    LOADED_MONTHS = loadedMonths;
+
+    // Xác định danh sách năm và tháng mới nhất của năm cuối
+    const yearsSet = new Set(loadedMonths.map(x => x.year));
+    if (yearsSet.size === 0) {
+      yearsSet.add(2025);
+      yearsSet.add(2026);
+    }
+    REPORT_YEARS = Array.from(yearsSet).sort((a, b) => a - b);
+    LATEST_YEAR = REPORT_YEARS[REPORT_YEARS.length - 1];
+    const latestYearMonths = loadedMonths.filter(x => x.year === LATEST_YEAR).map(x => x.month);
+    LATEST_MONTH_NUM = latestYearMonths.length > 0 ? Math.max(...latestYearMonths) : 12;
+
+    populateLineFilter();
+    rebuildAllSheets();
+    renderActiveSheet();
+
+    $('#btnExport').disabled = RAW_RECORDS.length === 0;
+    $('#status').textContent = `Hoàn tất! Đã nạp ${loadedMonths.length} file (${RAW_RECORDS.length.toLocaleString('vi-VN')} dòng), bỏ qua ${missingCount} file không tìm thấy.`;
+    logD(`THÀNH CÔNG! Tổng cộng ${loadedMonths.length} tháng có dữ liệu, ${missingCount} tháng không tìm thấy file. Sẵn sàng xem và xuất Excel.`, 'log-ok');
+  } catch (e) {
+    console.error(e);
+    $('#status').className = 'status-msg err';
+    $('#status').textContent = 'Lỗi: ' + e.message;
+    logD(`LỖI HỆ THỐNG: ${e.message}`, 'log-err');
+  } finally {
+    $('#btnLoad').disabled = false;
+  }
+}
+
+function populateLineFilter() {
+  const lines = [...new Set(RAW_RECORDS.map(r => r.line))].sort((a, b) => {
+    if (a === 'MIX') return -1;
+    if (b === 'MIX') return 1;
+    return a.localeCompare(b);
+  });
+  const sel = $('#fLine');
+  const prev = sel.value;
+  sel.innerHTML = '<option value="ALL">Tất cả ngành hàng</option>' +
+    lines.map(l => `<option value="${l}">${l}</option>`).join('');
+  if (prev && (prev === 'ALL' || lines.includes(prev))) {
+    sel.value = prev;
+  } else if (lines.includes('MIX')) {
+    sel.value = 'MIX';
+  }
+}
+
+// ======================== TIME COLUMNS & GROWTH ========================
+// Tạo cấu trúc cột thời gian: cho mỗi năm 12 tháng + Total năm, cuối cùng là % Grow
+function buildTimeColumns(style = 'short') {
+  // style: 'short' -> Jan..Dec; 'dot' -> 1.2025..12.2025 (cho TT Out, TT active)
+  const cols = [];
+  REPORT_YEARS.forEach((y, idx) => {
+    for (let m = 1; m <= 12; m++) {
+      cols.push({
+        type: 'month',
+        year: y,
+        month: m,
+        key: `${y}.${String(m).padStart(2, '0')}`,
+        yearLabel: y,
+        monthLabel: style === 'dot' ? `${m}.${y}` : MONTH_NAMES[m - 1]
+      });
+    }
+    const isLast = (idx === REPORT_YEARS.length - 1);
+    cols.push({
+      type: 'yearTotal',
+      year: y,
+      key: `TOT_${y}`,
+      yearLabel: y,
+      monthLabel: isLast ? (y === new Date().getFullYear() ? 'Total YTD' : `Total Y${y}`) : `Total Y${y}`
+    });
+  });
+  cols.push({ type: 'spacer', key: 'SPACER', yearLabel: '', monthLabel: '' });
+  cols.push({ type: 'growth', key: 'GROW', yearLabel: '', monthLabel: '% Grow' });
+  return cols;
+}
+
+function computeRowValues(monthMap, timeCols, isUniqueSet = false) {
+  const vals = {};
+  REPORT_YEARS.forEach(y => {
+    if (isUniqueSet) {
+      const yearSet = new Set();
+      for (let m = 1; m <= 12; m++) {
+        const k = `${y}.${String(m).padStart(2, '0')}`;
+        const s = monthMap[k];
+        vals[k] = s ? s.size : 0;
+        if (s) s.forEach(id => yearSet.add(id));
+      }
+      vals[`TOT_${y}`] = yearSet.size;
+    } else {
+      let yTot = 0;
+      for (let m = 1; m <= 12; m++) {
+        const k = `${y}.${String(m).padStart(2, '0')}`;
+        const v = monthMap[k] || 0;
+        vals[k] = v;
+        yTot += v;
+      }
+      vals[`TOT_${y}`] = yTot;
+    }
+  });
+
+  // Tính % Grow: so sánh YTD của năm cuối cùng (LATEST_YEAR) với cùng kỳ 1..LATEST_MONTH_NUM của năm liền trước
+  if (REPORT_YEARS.length >= 2) {
+    const prevY = REPORT_YEARS[REPORT_YEARS.length - 2];
+    const currY = LATEST_YEAR;
+    let prevYTD = 0, currYTD = 0;
+    if (isUniqueSet) {
+      const prevSet = new Set(), currSet = new Set();
+      for (let m = 1; m <= LATEST_MONTH_NUM; m++) {
+        const pk = `${prevY}.${String(m).padStart(2, '0')}`;
+        const ck = `${currY}.${String(m).padStart(2, '0')}`;
+        if (monthMap[pk]) monthMap[pk].forEach(id => prevSet.add(id));
+        if (monthMap[ck]) monthMap[ck].forEach(id => currSet.add(id));
+      }
+      prevYTD = prevSet.size;
+      currYTD = currSet.size;
+    } else {
+      for (let m = 1; m <= LATEST_MONTH_NUM; m++) {
+        prevYTD += (monthMap[`${prevY}.${String(m).padStart(2, '0')}`] || 0);
+        currYTD += (monthMap[`${currY}.${String(m).padStart(2, '0')}`] || 0);
+      }
+    }
+    vals['GROW'] = prevYTD !== 0 ? (currYTD / prevYTD - 1) : 0;
+  } else {
+    vals['GROW'] = 0;
+  }
+  return vals;
+}
+
+function addToMap(map, key, monthKey, amount) {
+  if (!map[key]) map[key] = {};
+  map[key][monthKey] = (map[key][monthKey] || 0) + amount;
+}
+
+function sumMaps(mapsList) {
+  const out = {};
+  mapsList.forEach(mp => {
+    if (!mp) return;
+    Object.keys(mp).forEach(mk => {
+      out[mk] = (out[mk] || 0) + mp[mk];
+    });
+  });
+  return out;
+}
+
+function addToSetMap(map, key, monthKey, id) {
+  if (!id) return;
+  if (!map[key]) map[key] = {};
+  if (!map[key][monthKey]) map[key][monthKey] = new Set();
+  map[key][monthKey].add(id);
+}
+
+function unionSetMaps(mapsList) {
+  const out = {};
+  mapsList.forEach(mp => {
+    if (!mp) return;
+    Object.keys(mp).forEach(mk => {
+      if (!out[mk]) out[mk] = new Set();
+      mp[mk].forEach(id => out[mk].add(id));
+    });
+  });
+  return out;
+}
+
+// ======================== SKU SHEET BUILDER ========================
+// Dùng chung cho SKU-S(A), SKU-V(A), SKU-S(C), SKU-V(C), SKU-S(TT), SKU-V(TT), SKU-S(MT), SKU-V(MT)
+function buildSkuMatrixSheet(records, { mode, splitBy, lineLabel }) {
+  // mode: 'sales' | 'vol'
+  // splitBy: 'hq' (Hanoi, HCMC) | 'channel' (MT, TT)
+  const timeCols = buildTimeColumns('short');
+  const isSales = (mode === 'sales');
+  const field = isSales ? 'netSales' : 'ctn';
+
+  // Thu thập danh sách SKU hợp lệ & tên chuẩn
+  const skuInfo = new Map();
+  records.forEach(r => {
+    if (r.isDisc) return;
+    if (!skuInfo.has(r.baseSku)) {
+      const wg = extractWeightGroup(r.skuName, r.line);
+      skuInfo.set(r.baseSku, { sku: r.baseSku, name: r.skuName, wg });
+    }
+  });
+
+  // Gom nhóm SKU theo trọng lượng (giảm dần: 150g -> 50g -> 20g -> Other)
+  const wgMap = new Map();
+  skuInfo.forEach(info => {
+    if (!wgMap.has(info.wg.key)) {
+      wgMap.set(info.wg.key, { label: info.wg.label, sortVal: info.wg.sortVal, skus: [] });
+    }
+    wgMap.get(info.wg.key).skus.push(info);
+  });
+  const weightGroups = Array.from(wgMap.values()).sort((a, b) => b.sortVal - a.sortVal || a.label.localeCompare(b.label));
+  weightGroups.forEach(wg => wg.skus.sort((a, b) => a.sku.localeCompare(b.sku)));
+
+  const groups = splitBy === 'hq' ? ['Hanoi', 'HCMC'] : ['MT', 'TT'];
+  const agg = {};       // `${grp}|${sku}` -> { monthKey: val }
+  const discAgg = {};   // `${grp}` -> { monthKey: val }
+  const natAgg = {};    // `${sku}` -> { monthKey: val }
+  const natDisc = {};   // { monthKey: val }
+
+  records.forEach(r => {
+    const grp = splitBy === 'hq' ? r.hq : r.channel;
+    if (!groups.includes(grp)) return;
+    const val = r[field];
+    if (r.isDisc) {
+      if (isSales) {
+        addToMap(discAgg, grp, r.monthKey, val);
+        natDisc[r.monthKey] = (natDisc[r.monthKey] || 0) + val;
+      }
+    } else {
+      addToMap(agg, `${grp}|${r.baseSku}`, r.monthKey, val);
+      addToMap(natAgg, r.baseSku, r.monthKey, val);
+    }
+  });
+
+  const rows = [];
+  const grpTotalMaps = [];
+
+  const pushBlock = (grpLabel, isNationwide) => {
+    const blockMaps = [];
+    weightGroups.forEach(wg => {
+      const wgMaps = [];
+      wg.skus.forEach(info => {
+        const mp = isNationwide ? (natAgg[info.sku] || {}) : (agg[`${grpLabel}|${info.sku}`] || {});
+        wgMaps.push(mp);
+        rows.push({
+          type: 'data',
+          left: [grpLabel, info.sku, info.name],
+          vals: computeRowValues(mp, timeCols)
+        });
+      });
+      const wgTotMap = sumMaps(wgMaps);
+      blockMaps.push(wgTotMap);
+      if (weightGroups.length > 1 || wg.label !== 'Other') {
+        const subTitle = lineLabel === 'ALL' ? `Total ${wg.label}` : `Total ${lineLabel} ${wg.label}`;
+        rows.push({
+          type: 'subtotal',
+          left: [grpLabel, '', subTitle],
+          vals: computeRowValues(wgTotMap, timeCols)
+        });
+      }
+    });
+
+    if (isSales) {
+      const dMap = isNationwide ? natDisc : (discAgg[grpLabel] || {});
+      blockMaps.push(dMap);
+      rows.push({
+        type: 'discount',
+        left: [grpLabel, 'Discount', ''],
+        vals: computeRowValues(dMap, timeCols)
+      });
+    }
+
+    const totMap = sumMaps(blockMaps);
+    if (!isNationwide) grpTotalMaps.push(totMap);
+    rows.push({
+      type: 'total',
+      left: [`Total ${grpLabel}`, '', ''],
+      vals: computeRowValues(totMap, timeCols)
+    });
+  };
+
+  groups.forEach(g => pushBlock(g, false));
+
+  // Grand Total sau 2 nhóm
+  const grandMap = sumMaps(grpTotalMaps);
+  rows.push({
+    type: 'grand',
+    left: ['Grand Total', '', ''],
+    vals: computeRowValues(grandMap, timeCols)
+  });
+
+  // Khoảng trắng + Block Nationwide giống hệt Mix performance.xlsx
+  rows.push({ type: 'spacer', left: ['', '', ''], vals: {} });
+  pushBlock('Nationwide', true);
+
+  return {
+    leftHeaders: [splitBy === 'hq' ? 'HQ' : 'Channel', 'New code', 'Item Description'],
+    timeCols,
+    rows,
+    numFormat: isSales ? 'sales' : 'vol'
+  };
+}
+
+// ======================== TT SHEET (AREA BREAKDOWN) ========================
+function buildTTSheet(records) {
+  const timeCols = buildTimeColumns('short');
+  const ttRecs = records.filter(r => r.channel === 'TT');
+
+  const agg = {}; // `${hq}|${area}` -> monthMap
+  const areasByHQ = { Hanoi: new Set(), HCMC: new Set() };
+
+  ttRecs.forEach(r => {
+    const hq = (r.hq === 'Hanoi' || r.hq === 'HCMC') ? r.hq : 'HCMC';
+    areasByHQ[hq].add(r.area);
+    addToMap(agg, `${hq}|${r.area}`, r.monthKey, r.netSales);
+  });
+
+  const sortAreas = (hq, set) => {
+    const order = hq === 'Hanoi' ? HANOI_AREA_ORDER : HCMC_AREA_ORDER;
+    return Array.from(set).sort((a, b) => {
+      const ia = order.indexOf(a), ib = order.indexOf(b);
+      if (ia !== -1 && ib !== -1) return ia - ib;
+      if (ia !== -1) return -1;
+      if (ib !== -1) return 1;
+      return a.localeCompare(b);
+    });
+  };
+
+  const rows = [];
+  const hqTotMaps = [];
+  ['Hanoi', 'HCMC'].forEach(hq => {
+    const areas = sortAreas(hq, areasByHQ[hq]);
+    const maps = [];
+    areas.forEach(ar => {
+      const mp = agg[`${hq}|${ar}`] || {};
+      maps.push(mp);
+      rows.push({ type: 'data', left: [hq, ar], vals: computeRowValues(mp, timeCols) });
+    });
+    const hqTot = sumMaps(maps);
+    hqTotMaps.push(hqTot);
+    rows.push({ type: 'total', left: [`${hq} Total`, ''], vals: computeRowValues(hqTot, timeCols) });
+  });
+
+  rows.push({ type: 'grand', left: ['Grand Total', ''], vals: computeRowValues(sumMaps(hqTotMaps), timeCols) });
+
+  return {
+    leftHeaders: ['HQ', 'Area'],
+    timeCols,
+    rows,
+    numFormat: 'sales'
+  };
+}
+
+// ======================== TT OUT & TT ACTIVE ========================
+function buildTTGeoSheet(records, isActiveCount) {
+  const timeCols = buildTimeColumns('dot');
+  const ttRecs = records.filter(r => r.channel === 'TT');
+
+  const mapHQLabel = hq => hq === 'Hanoi' ? '2.North' : '1.South';
+  const geoTree = { '1.South': {}, '2.North': {} };
+  const agg = {};
+
+  ttRecs.forEach(r => {
+    const hqLbl = mapHQLabel(r.hq);
+    const ar = r.area || 'Other';
+    const pr = r.prov || 'Other';
+    if (!geoTree[hqLbl][ar]) geoTree[hqLbl][ar] = new Set();
+    geoTree[hqLbl][ar].add(pr);
+    const key = `${hqLbl}|${ar}|${pr}`;
+    if (isActiveCount) {
+      if (r.netSales > 0 || r.ctn > 0) addToSetMap(agg, key, r.monthKey, r.shipTo);
+    } else {
+      addToMap(agg, key, r.monthKey, r.netSales);
+    }
+  });
+
+  const rows = [];
+  const hqTotMaps = [];
+
+  ['1.South', '2.North'].forEach(hqLbl => {
+    const order = hqLbl === '2.North' ? HANOI_AREA_ORDER : HCMC_AREA_ORDER;
+    const areas = Object.keys(geoTree[hqLbl]).sort((a, b) => {
+      const ia = order.indexOf(a), ib = order.indexOf(b);
+      if (ia !== -1 && ib !== -1) return ia - ib;
+      if (ia !== -1) return -1;
+      if (ib !== -1) return 1;
+      return a.localeCompare(b);
+    });
+
+    const areaTotMaps = [];
+    areas.forEach(ar => {
+      const provs = Array.from(geoTree[hqLbl][ar]).sort((a, b) => a.localeCompare(b));
+      const pMaps = [];
+      provs.forEach(pr => {
+        const mp = agg[`${hqLbl}|${ar}|${pr}`] || {};
+        pMaps.push(mp);
+        rows.push({
+          type: 'data',
+          left: [hqLbl, ar, pr],
+          vals: computeRowValues(mp, timeCols, isActiveCount)
+        });
+      });
+      const arTot = isActiveCount ? unionSetMaps(pMaps) : sumMaps(pMaps);
+      areaTotMaps.push(arTot);
+      rows.push({
+        type: 'subtotal',
+        left: [hqLbl, `${ar} Total`, ''],
+        vals: computeRowValues(arTot, timeCols, isActiveCount)
+      });
+    });
+
+    const hqTot = isActiveCount ? unionSetMaps(areaTotMaps) : sumMaps(areaTotMaps);
+    hqTotMaps.push(hqTot);
+    rows.push({
+      type: 'total',
+      left: [`${hqLbl} Total`, '', ''],
+      vals: computeRowValues(hqTot, timeCols, isActiveCount)
+    });
+  });
+
+  const grandTot = isActiveCount ? unionSetMaps(hqTotMaps) : sumMaps(hqTotMaps);
+  rows.push({
+    type: 'grand',
+    left: ['Grand Total', '', ''],
+    vals: computeRowValues(grandTot, timeCols, isActiveCount)
+  });
+
+  return {
+    leftHeaders: ['HQ', 'Area', 'Province'],
+    timeCols,
+    rows,
+    numFormat: isActiveCount ? 'int' : 'sales',
+    note: isActiveCount
+      ? 'Đếm số điểm bán/Ship-To duy nhất phát sinh giao dịch kênh TT từ QAD (Total năm = unique cả năm).'
+      : 'Tổng hợp NET_SALES kênh TT theo HQ -> Area -> Province từ QAD.'
+  };
+}
+
+// ======================== MT SHEET (CUSTOMER TYPE SALES) ========================
+function buildMTSheet(records) {
+  const timeCols = buildTimeColumns('short');
+  const mtRecs = records.filter(r => r.channel === 'MT');
+
+  const agg = {};
+  const grandTotalByCus = {};
+  mtRecs.forEach(r => {
+    addToMap(agg, r.mtCusType, r.monthKey, r.netSales);
+    grandTotalByCus[r.mtCusType] = (grandTotalByCus[r.mtCusType] || 0) + r.netSales;
+  });
+
+  const cusList = Object.keys(agg).sort((a, b) => (grandTotalByCus[b] || 0) - (grandTotalByCus[a] || 0));
+  const rows = [];
+  const allMaps = [];
+  cusList.forEach(ct => {
+    const mp = agg[ct];
+    allMaps.push(mp);
+    rows.push({ type: 'data', left: [ct], vals: computeRowValues(mp, timeCols) });
+  });
+  rows.push({ type: 'grand', left: ['Grand Total'], vals: computeRowValues(sumMaps(allMaps), timeCols) });
+
+  return {
+    leftHeaders: ['Customer Type'],
+    timeCols,
+    rows,
+    numFormat: 'sales'
+  };
+}
+
+// ======================== MT th (2) & MT-V (VOLUME BY CUSTOMER & SKU) ========================
+function buildMTVolDetailSheet(records, splitKM) {
+  // splitKM = true -> MT th (2): tách riêng dòng thường và dòng -KM, sắp xếp Customer Type theo A-Z
+  // splitKM = false -> MT-V: gộp chung SKU gốc + FOC (-01), sắp xếp Customer Type theo doanh số giảm dần
+  const timeCols = buildTimeColumns('short');
+  const mtRecs = records.filter(r => r.channel === 'MT' && !r.isDisc);
+
+  const salesByCus = {};
+  const cusSkuMap = {}; // cusType -> Map(rowKey -> { sku, desc, monthMap })
+
+  mtRecs.forEach(r => {
+    salesByCus[r.mtCusType] = (salesByCus[r.mtCusType] || 0) + r.netSales;
+    if (!cusSkuMap[r.mtCusType]) cusSkuMap[r.mtCusType] = new Map();
+    const rowKey = splitKM ? `${r.baseSku}|${r.mtThDesc}` : r.baseSku;
+    if (!cusSkuMap[r.mtCusType].has(rowKey)) {
+      cusSkuMap[r.mtCusType].set(rowKey, {
+        sku: r.baseSku,
+        desc: splitKM ? r.mtThDesc : r.skuName,
+        monthMap: {}
+      });
+    }
+    const entry = cusSkuMap[r.mtCusType].get(rowKey);
+    entry.monthMap[r.monthKey] = (entry.monthMap[r.monthKey] || 0) + r.ctn;
+  });
+
+  const cusList = Object.keys(cusSkuMap).sort((a, b) => {
+    if (splitKM) return a.localeCompare(b);
+    return (salesByCus[b] || 0) - (salesByCus[a] || 0);
+  });
+
+  const rows = [];
+  const allCusTotMaps = [];
+  cusList.forEach(ct => {
+    const entries = Array.from(cusSkuMap[ct].values()).sort((a, b) =>
+      a.sku.localeCompare(b.sku) || a.desc.localeCompare(b.desc)
+    );
+    const cMaps = [];
+    entries.forEach(e => {
+      cMaps.push(e.monthMap);
+      rows.push({
+        type: 'data',
+        left: [ct, e.sku, e.desc],
+        vals: computeRowValues(e.monthMap, timeCols)
+      });
+    });
+    const cTot = sumMaps(cMaps);
+    allCusTotMaps.push(cTot);
+    rows.push({
+      type: 'total',
+      left: [`${ct} Total`, '', ''],
+      vals: computeRowValues(cTot, timeCols)
+    });
+  });
+
+  rows.push({
+    type: 'grand',
+    left: ['Grand Total', '', ''],
+    vals: computeRowValues(sumMaps(allCusTotMaps), timeCols)
+  });
+
+  return {
+    leftHeaders: ['Customer Type', 'New code', 'Item Description'],
+    timeCols,
+    rows,
+    numFormat: 'vol'
+  };
+}
+
+// ======================== SUM SHEET (4 BLOCKS) ========================
+function buildSumSheet(records, ttSheet, mtSheet) {
+  const timeCols = buildTimeColumns('short');
+  const chAgg = { MT: {}, TT: {} };
+  const hqAgg = { Hanoi: {}, HCMC: {} };
+
+  records.forEach(r => {
+    if (r.channel === 'MT' || r.channel === 'TT') {
+      chAgg[r.channel][r.monthKey] = (chAgg[r.channel][r.monthKey] || 0) + r.netSales;
+    }
+    if (r.hq === 'Hanoi' || r.hq === 'HCMC') {
+      hqAgg[r.hq][r.monthKey] = (hqAgg[r.hq][r.monthKey] || 0) + r.netSales;
+    }
+  });
+
+  const rows = [];
+  // Block 1: MT vs TT
+  rows.push({ type: 'data', left: ['Total MT', '', ''], vals: computeRowValues(chAgg.MT, timeCols) });
+  rows.push({ type: 'data', left: ['Total TT', '', ''], vals: computeRowValues(chAgg.TT, timeCols) });
+  rows.push({ type: 'grand', left: ['Grand Total', '', ''], vals: computeRowValues(sumMaps([chAgg.MT, chAgg.TT]), timeCols) });
+
+  // Block 2: Hanoi vs HCMC
+  rows.push({ type: 'spacer', left: ['', '', ''], vals: {} });
+  rows.push({ type: 'subhdr-m', left: ['HQ', 'New code', 'Item Description'], vals: {} });
+  rows.push({ type: 'data', left: ['Total Hanoi', '', ''], vals: computeRowValues(hqAgg.Hanoi, timeCols) });
+  rows.push({ type: 'data', left: ['Total HCMC', '', ''], vals: computeRowValues(hqAgg.HCMC, timeCols) });
+  rows.push({ type: 'grand', left: ['Grand Total', '', ''], vals: computeRowValues(sumMaps([hqAgg.Hanoi, hqAgg.HCMC]), timeCols) });
+
+  // Block 3: TT Area Breakdown
+  rows.push({ type: 'spacer', left: ['', '', ''], vals: {} });
+  rows.push({ type: 'subhdr-m', left: ['HQ', '', 'Area'], vals: {} });
+  ttSheet.rows.forEach(r => {
+    rows.push({ type: r.type, left: [r.left[0], '', r.left[1]], vals: r.vals });
+  });
+
+  // Block 4: MT Customer Type Breakdown
+  rows.push({ type: 'spacer', left: ['', '', ''], vals: {} });
+  rows.push({ type: 'subhdr-m', left: ['', '', 'Customer Type'], vals: {} });
+  mtSheet.rows.forEach(r => {
+    rows.push({ type: r.type, left: ['', '', stripDomesticPrefix(r.left[0])], vals: r.vals });
+  });
+
+  return {
+    leftHeaders: ['HQ', 'New code', 'Item Description'],
+    timeCols,
+    rows,
+    numFormat: 'sales'
+  };
+}
+
+// ======================== REBUILD ALL 15 SHEETS ========================
+function rebuildAllSheets() {
+  const selectedLine = $('#fLine').value || 'ALL';
+  const filtered = selectedLine === 'ALL'
+    ? RAW_RECORDS
+    : RAW_RECORDS.filter(r => r.line === selectedLine);
+
+  const ttRecs = filtered.filter(r => r.channel === 'TT');
+  const mtRecs = filtered.filter(r => r.channel === 'MT');
+
+  const ttSheet = buildTTSheet(filtered);
+  const mtSheet = buildMTSheet(filtered);
+
+  BUILT_SHEETS = {
+    'Sum':       buildSumSheet(filtered, ttSheet, mtSheet),
+    'SKU-S(A)':  buildSkuMatrixSheet(filtered, { mode: 'sales', splitBy: 'hq', lineLabel: selectedLine }),
+    'SKU-V(A)':  buildSkuMatrixSheet(filtered, { mode: 'vol',   splitBy: 'hq', lineLabel: selectedLine }),
+    'SKU-S(C)':  buildSkuMatrixSheet(filtered, { mode: 'sales', splitBy: 'channel', lineLabel: selectedLine }),
+    'SKU-V(C)':  buildSkuMatrixSheet(filtered, { mode: 'vol',   splitBy: 'channel', lineLabel: selectedLine }),
+    'TT':        ttSheet,
+    'SKU-S(TT)': buildSkuMatrixSheet(ttRecs, { mode: 'sales', splitBy: 'hq', lineLabel: selectedLine }),
+    'SKU-V(TT)': buildSkuMatrixSheet(ttRecs, { mode: 'vol',   splitBy: 'hq', lineLabel: selectedLine }),
+    'TT Out':    buildTTGeoSheet(filtered, false),
+    'TT active': buildTTGeoSheet(filtered, true),
+    'MT':        mtSheet,
+    'MT th (2)': buildMTVolDetailSheet(filtered, true),
+    'SKU-S(MT)': buildSkuMatrixSheet(mtRecs, { mode: 'sales', splitBy: 'hq', lineLabel: selectedLine }),
+    'SKU-V(MT)': buildSkuMatrixSheet(mtRecs, { mode: 'vol',   splitBy: 'hq', lineLabel: selectedLine }),
+    'MT-V':      buildMTVolDetailSheet(filtered, false)
+  };
+}
+
+// ======================== UI RENDERING ========================
+function renderTabsBar() {
+  const bar = $('#tabsBar');
+  bar.innerHTML = SHEET_ORDER.map(name =>
+    `<button class="tab-btn ${name === ACTIVE_SHEET ? 'active' : ''}" onclick="selectSheet('${name.replace(/'/g, "\\'")}')">${name}</button>`
+  ).join('');
+}
+
+function selectSheet(name) {
+  ACTIVE_SHEET = name;
+  renderTabsBar();
+  renderActiveSheet();
+}
+
+function renderActiveSheet() {
+  const sheetData = BUILT_SHEETS[ACTIVE_SHEET];
+  if (!sheetData) {
+    $('#tableView').innerHTML = `<div style="padding: 36px; text-align: center; color: var(--mut);">Chưa có dữ liệu. Vui lòng nhấn "Tải &amp; Xử lý Dữ liệu".</div>`;
+    return;
+  }
+
+  const lineTxt = $('#fLine').value === 'ALL' ? 'Tất cả ngành hàng' : $('#fLine').value;
+  const growthPeriodTxt = REPORT_YEARS.length >= 2
+    ? `% Grow: YTD T1-T${LATEST_MONTH_NUM}/${LATEST_YEAR} vs T1-T${LATEST_MONTH_NUM}/${REPORT_YEARS[REPORT_YEARS.length - 2]}`
+    : '';
+  $('#sheetTitleInfo').textContent = `Sheet: ${ACTIVE_SHEET} | Ngành hàng: ${lineTxt} | ${sheetData.rows.length} dòng`;
+  $('#sheetNoteInfo').textContent = sheetData.note ? `${sheetData.note} (${growthPeriodTxt})` : growthPeriodTxt;
+
+  const search = ($('#fSearch').value || '').trim().toLowerCase();
+  const { leftHeaders, timeCols, rows, numFormat } = sheetData;
+  const leftCount = leftHeaders.length;
+
+  const fmtCell = (val, colType) => {
+    if (colType === 'spacer') return '';
+    if (colType === 'growth') return fmtPct(val);
+    if (numFormat === 'sales') return fmtSales(val);
+    if (numFormat === 'int') return fmtInt(val);
+    return fmtVol(val);
+  };
+
+  let html = '<table><thead>';
+  // Header row 1: Years
+  html += '<tr class="hdr-year">';
+  leftHeaders.forEach((_, idx) => {
+    const cls = `sticky-c${idx + 1}` + (idx === leftCount - 1 ? ' sticky-last' : '');
+    html += `<th class="${cls}"></th>`;
+  });
+  timeCols.forEach(c => {
+    html += `<th>${c.yearLabel}</th>`;
+  });
+  html += '</tr>';
+
+  // Header row 2: Months & Labels
+  html += '<tr class="hdr-month">';
+  leftHeaders.forEach((h, idx) => {
+    const cls = `sticky-c${idx + 1}` + (idx === leftCount - 1 ? ' sticky-last' : '');
+    html += `<th class="${cls}">${h}</th>`;
+  });
+  timeCols.forEach(c => {
+    html += `<th>${c.monthLabel}</th>`;
+  });
+  html += '</tr></thead><tbody>';
+
+  rows.forEach(r => {
+    if (search && r.type === 'data') {
+      const hay = r.left.join(' ').toLowerCase();
+      if (!hay.includes(search)) return;
+    }
+
+    if (r.type === 'spacer') {
+      html += `<tr class="row-spacer"><td colspan="${leftCount + timeCols.length}"></td></tr>`;
+      return;
+    }
+
+    if (r.type === 'subhdr-m') {
+      html += '<tr class="row-subhdr-m">';
+      r.left.forEach((txt, idx) => {
+        const cls = `sticky-c${idx + 1}` + (idx === leftCount - 1 ? ' sticky-last' : '');
+        html += `<td class="${cls}">${txt}</td>`;
+      });
+      timeCols.forEach(c => {
+        html += `<td>${c.monthLabel}</td>`;
+      });
+      html += '</tr>';
+      return;
+    }
+
+    const trClass = r.type === 'subtotal' ? 'row-subtotal'
+      : r.type === 'total' ? 'row-total'
+      : r.type === 'grand' ? 'row-grand'
+      : r.type === 'discount' ? 'row-discount' : '';
+
+    html += `<tr class="${trClass}">`;
+    r.left.forEach((txt, idx) => {
+      const cls = `txt sticky-c${idx + 1}` + (idx === leftCount - 1 ? ' sticky-last' : '');
+      html += `<td class="${cls}">${txt ?? ''}</td>`;
+    });
+    timeCols.forEach(c => {
+      if (c.type === 'spacer') {
+        html += '<td></td>';
+        return;
+      }
+      const v = r.vals ? r.vals[c.key] : 0;
+      let cls = 'num';
+      if (c.type === 'growth') {
+        if (v > 0.0001) cls += ' pct-pos';
+        else if (v < -0.0001) cls += ' pct-neg';
+      }
+      html += `<td class="${cls}">${fmtCell(v, c.type)}</td>`;
+    });
+    html += '</tr>';
+  });
+
+  html += '</tbody></table>';
+  $('#tableView').innerHTML = html;
+  applyStickyLeft();
+}
+
+function applyStickyLeft() {
+  const table = $('#tableView table');
+  if (!table) return;
+  const hdrRow = table.querySelector('thead tr.hdr-month');
+  if (!hdrRow) return;
+  const stickyThs = hdrRow.querySelectorAll('th[class*="sticky-c"]');
+  let left = 0;
+  stickyThs.forEach((th, i) => {
+    const w = th.getBoundingClientRect().width;
+    table.querySelectorAll(`.sticky-c${i + 1}`).forEach(cell => {
+      cell.style.left = left + 'px';
+    });
+    left += w;
+  });
+}
+
+// ======================== EXPORT ALL 15 SHEETS TO 1 EXCEL FILE ========================
+function exportAllSheetsExcel() {
+  if (!BUILT_SHEETS || Object.keys(BUILT_SHEETS).length === 0) return;
+
+  const wb = XLSX.utils.book_new();
+  const selectedLine = $('#fLine').value === 'ALL' ? 'All_Lines' : $('#fLine').value;
+
+  const styleHdrYear = {
+    font: { bold: true, color: { rgb: 'FFFFFF' }, sz: 10 },
+    fill: { fgColor: { rgb: '264A44' } },
+    alignment: { horizontal: 'center', vertical: 'center' },
+    border: { top: { style: 'thin', color: { rgb: 'CCCCCC' } }, bottom: { style: 'thin', color: { rgb: 'CCCCCC' } }, left: { style: 'thin', color: { rgb: 'CCCCCC' } }, right: { style: 'thin', color: { rgb: 'CCCCCC' } } }
+  };
+  const styleHdrMonth = {
+    font: { bold: true, color: { rgb: 'FFFFFF' }, sz: 10 },
+    fill: { fgColor: { rgb: '34645C' } },
+    alignment: { horizontal: 'center', vertical: 'center' },
+    border: { top: { style: 'thin', color: { rgb: 'CCCCCC' } }, bottom: { style: 'thin', color: { rgb: 'CCCCCC' } }, left: { style: 'thin', color: { rgb: 'CCCCCC' } }, right: { style: 'thin', color: { rgb: 'CCCCCC' } } }
+  };
+  const baseBorder = {
+    top: { style: 'thin', color: { rgb: 'E0E0E0' } },
+    bottom: { style: 'thin', color: { rgb: 'E0E0E0' } },
+    left: { style: 'thin', color: { rgb: 'E0E0E0' } },
+    right: { style: 'thin', color: { rgb: 'E0E0E0' } }
+  };
+
+  SHEET_ORDER.forEach(sheetName => {
+    const s = BUILT_SHEETS[sheetName];
+    if (!s) return;
+
+    const { leftHeaders, timeCols, rows, numFormat } = s;
+    const leftCount = leftHeaders.length;
+    const totalCols = leftCount + timeCols.length;
+    const aoa = [];
+
+    // Row 1: blank (đúng layout Mix performance bắt đầu từ Row 2)
+    aoa.push(Array(totalCols).fill(''));
+    // Row 2: Years
+    aoa.push([...Array(leftCount).fill(''), ...timeCols.map(c => c.yearLabel)]);
+    // Row 3: Column headers
+    aoa.push([...leftHeaders, ...timeCols.map(c => c.monthLabel)]);
+
+    const rowMeta = ['blank', 'hdr-y', 'hdr-m'];
+
+    rows.forEach(r => {
+      if (r.type === 'spacer') {
+        aoa.push(Array(totalCols).fill(''));
+        rowMeta.push('spacer');
+        return;
+      }
+      if (r.type === 'subhdr-m') {
+        aoa.push([...r.left, ...timeCols.map(c => c.monthLabel)]);
+        rowMeta.push('hdr-m');
+        return;
+      }
+      const lineArr = [...r.left];
+      timeCols.forEach(c => {
+        if (c.type === 'spacer') {
+          lineArr.push('');
+        } else {
+          const v = r.vals ? r.vals[c.key] : 0;
+          lineArr.push(typeof v === 'number' && isFinite(v) ? v : 0);
+        }
+      });
+      aoa.push(lineArr);
+      rowMeta.push(r.type);
+    });
+
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+
+    // Áp dụng định dạng số, màu nền, in đậm
+    const numFmtStr = numFormat === 'sales' ? '#,##0' : (numFormat === 'int' ? '#,##0' : '#,##0.00');
+    const range = XLSX.utils.decode_range(ws['!ref']);
+
+    for (let R = range.s.r; R <= range.e.r; R++) {
+      const rType = rowMeta[R];
+      if (rType === 'blank' || rType === 'spacer') continue;
+
+      for (let C = range.s.c; C <= range.e.c; C++) {
+        const addr = XLSX.utils.encode_cell({ r: R, c: C });
+        if (!ws[addr]) ws[addr] = { t: 's', v: '' };
+
+        if (rType === 'hdr-y') {
+          ws[addr].s = styleHdrYear;
+          continue;
+        }
+        if (rType === 'hdr-m') {
+          ws[addr].s = styleHdrMonth;
+          continue;
+        }
+
+        const isLeft = C < leftCount;
+        const tCol = isLeft ? null : timeCols[C - leftCount];
+        const isGrow = tCol && tCol.type === 'growth';
+        const isSpacerCol = tCol && tCol.type === 'spacer';
+
+        const cellStyle = {
+          font: { sz: 10, bold: (rType === 'subtotal' || rType === 'total' || rType === 'grand' || rType === 'discount') },
+          border: baseBorder,
+          alignment: { horizontal: isLeft ? 'left' : 'right', vertical: 'center' }
+        };
+
+        if (rType === 'subtotal') cellStyle.fill = { fgColor: { rgb: 'EEF5F2' } };
+        else if (rType === 'total') cellStyle.fill = { fgColor: { rgb: 'D9EBE4' } };
+        else if (rType === 'discount') cellStyle.fill = { fgColor: { rgb: 'FFF8E6' } };
+        else if (rType === 'grand') {
+          cellStyle.fill = { fgColor: { rgb: '34645C' } };
+          cellStyle.font.color = { rgb: 'FFFFFF' };
+        }
+
+        if (!isLeft && !isSpacerCol && ws[addr].t === 'n') {
+          ws[addr].z = isGrow ? '0.0%' : numFmtStr;
+        }
+        ws[addr].s = cellStyle;
+      }
+    }
+
+    // Đặt độ rộng cột hợp lý
+    ws['!cols'] = [];
+    for (let C = 0; C < totalCols; C++) {
+      if (C < leftCount) {
+        const h = leftHeaders[C] || '';
+        const w = /description|customer/i.test(h) ? 34 : (/code/i.test(h) ? 16 : 18);
+        ws['!cols'].push({ wch: w });
+      } else {
+        const tc = timeCols[C - leftCount];
+        ws['!cols'].push({ wch: tc.type === 'spacer' ? 3 : (tc.type === 'yearTotal' ? 16 : (tc.type === 'growth' ? 10 : 14)) });
+      }
+    }
+
+    XLSX.utils.book_append_sheet(wb, ws, sheetName);
+  });
+
+  const today = new Date().toISOString().slice(0, 10);
+  const fileName = `Performance_${selectedLine}_${today}.xlsx`;
+  XLSX.writeFile(wb, fileName);
+  logD(`Đã xuất file Excel: ${fileName} (đủ 15 sheet).`, 'log-ok');
+}
+
+// ======================== EVENTS ========================
+$('#fLine').addEventListener('change', () => {
+  rebuildAllSheets();
+  renderActiveSheet();
+});
+$('#fSearch').addEventListener('input', renderActiveSheet);
+window.addEventListener('resize', applyStickyLeft);
+</script>
+</body>
+</html>
