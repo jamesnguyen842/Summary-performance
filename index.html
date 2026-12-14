@@ -19,10 +19,17 @@
   --sub-area-bg: #caeefb;
   --tot-bg: #0b76a0;
   --grand-bg: #002060;
+  /* Hệ màu Cam cho năm 2026 */
   --y26-hdr-bg: #c65911;
   --y26-tot-bg: #e26b0a;
   --y26-sub-bg: #f8cbad;
   --y26-area-bg: #fce4d6;
+  /* Hệ màu Vàng cho cột % Grow */
+  --grow-hdr-bg: #ffc000;
+  --grow-tot-bg: #ffd966;
+  --grow-sub-bg: #ffe699;
+  --grow-area-bg: #fff2cc;
+  --grow-data-bg: #fffbeb;
   --shadow: 0px 8px 24px rgba(0, 32, 96, 0.1);
 }
 * { box-sizing: border-box; }
@@ -175,6 +182,49 @@ tr.row-grand td.col-y2026,
 tr.row-section td.col-y2026 {
   background: var(--y26-hdr-bg) !important;
   color: #fff !important;
+}
+
+/* Hệ màu Vàng cho toàn bộ cột % Grow */
+thead tr.hdr-year th.col-grow,
+thead tr.hdr-month th.col-grow {
+  background: var(--grow-hdr-bg) !important;
+  color: #000 !important;
+  font-weight: 700;
+}
+tbody td.col-grow,
+tr.row-discount td.col-grow {
+  background: var(--grow-data-bg) !important;
+}
+tr.row-subhdr-y td.col-grow,
+tr.row-subhdr-m td.col-grow {
+  background: var(--grow-hdr-bg) !important;
+  color: #000 !important;
+  font-weight: 700;
+}
+tr.row-area-total td.col-grow,
+tr.row-area-total td.col-grow.pct-pos,
+tr.row-area-total td.col-grow.pct-neg {
+  background: var(--grow-area-bg) !important;
+  color: #000 !important;
+}
+tr.row-subtotal td.col-grow,
+tr.row-subtotal td.col-grow.pct-pos,
+tr.row-subtotal td.col-grow.pct-neg {
+  background: var(--grow-sub-bg) !important;
+  color: #000 !important;
+}
+tr.row-total td.col-grow,
+tr.row-total td.col-grow.pct-pos,
+tr.row-total td.col-grow.pct-neg {
+  background: var(--grow-tot-bg) !important;
+  color: #000 !important;
+}
+tr.row-grand td.col-grow,
+tr.row-grand td.col-grow.pct-pos,
+tr.row-grand td.col-grow.pct-neg,
+tr.row-section td.col-grow {
+  background: var(--grow-hdr-bg) !important;
+  color: #000 !important;
 }
 
 /* Dual Log Streams (QAD & DMS riêng biệt) */
@@ -452,11 +502,55 @@ function normalizeDmsHQ(hqRaw) {
   return s || '1.South';
 }
 
-function normalizeDmsArea(areaRaw) {
-  let s = String(areaRaw || '').trim();
+// Chuẩn hóa Area cho cả QAD & DMS (đồng nhất "Hà Nội" / "Ha Noi" / "Hanoi" -> "Ha Noi")
+function normalizeArea(areaRaw) {
+  let s = String(areaRaw || '').replace(/\s+/g, ' ').trim();
   if (!s) return 'Other';
+  // Bỏ số thứ tự đầu dòng kiểu "1. HCMC", "3. South Mekong", "4. Hà Nội"
   s = s.replace(/^\d+\.\s*/, '').trim();
-  return s || 'Other';
+  if (!s) return 'Other';
+
+  const plain = s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .replace(/[._\-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+
+  if (
+    plain === 'ha noi' ||
+    plain === 'hanoi' ||
+    plain === 'hn' ||
+    plain === 'tp ha noi' ||
+    plain === 'thanh pho ha noi'
+  ) {
+    return 'Ha Noi';
+  }
+  if (
+    plain === 'hcmc' ||
+    plain === 'hcm' ||
+    plain === 'ho chi minh' ||
+    plain === 'tp ho chi minh' ||
+    plain === 'tp hcm' ||
+    plain === 'tphcm'
+  ) {
+    return 'HCMC';
+  }
+
+  const canonicalAreas = [...HANOI_AREA_ORDER, ...HCMC_AREA_ORDER];
+  for (const ca of canonicalAreas) {
+    if (ca.toLowerCase() === plain || ca.toLowerCase().replace(/\s+/g, '') === plain.replace(/\s+/g, '')) {
+      return ca;
+    }
+  }
+
+  return s;
+}
+
+function normalizeDmsArea(areaRaw) {
+  return normalizeArea(areaRaw);
 }
 
 function classifyChannel(cusTypeRaw) {
@@ -466,9 +560,14 @@ function classifyChannel(cusTypeRaw) {
 }
 
 function normalizeHQ(hqRaw) {
-  const u = String(hqRaw || '').trim().toUpperCase();
-  if (u.includes('HANOI') || u.includes('HA NOI') || u.includes('NORTH') || u === 'HN') return 'Hanoi';
-  if (u.includes('HCMC') || u.includes('HCM') || u.includes('SOUTH')) return 'HCMC';
+  const plain = String(hqRaw || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .trim()
+    .toUpperCase();
+  if (plain.includes('HANOI') || plain.includes('HA NOI') || plain.includes('NORTH') || plain === 'HN') return 'Hanoi';
+  if (plain.includes('HCMC') || plain.includes('HCM') || plain.includes('HO CHI MINH') || plain.includes('SOUTH')) return 'HCMC';
   return String(hqRaw || '').trim() || 'Other';
 }
 
@@ -784,7 +883,12 @@ async function loadAllData() {
         const isCacheValid = cached && Array.isArray(cached.records) && cached.records.length > 0 &&
           (!remoteUpdatedAt || !cached.fileUpdatedAt || cached.fileUpdatedAt === remoteUpdatedAt);
         if (isCacheValid) {
-          for (let i = 0; i < cached.records.length; i++) records.push(cached.records[i]);
+          for (let i = 0; i < cached.records.length; i++) {
+            const cr = cached.records[i];
+            cr.hq = normalizeHQ(cr.hq);
+            cr.area = normalizeArea(cr.area);
+            records.push(cr);
+          }
           (cached.months || []).forEach(mObj => loadedMonths.push(mObj));
           logD(`Đã nạp năm ${y} từ Cache nội bộ (${cached.records.length.toLocaleString('vi-VN')} dòng, lưu lúc ${new Date(cached.savedAt).toLocaleString('vi-VN')}) — Nếu muốn tải lại, vui lòng nhấn nút Xóa Cache năm cũ!`, 'log-ok');
           continue;
@@ -859,7 +963,7 @@ async function loadAllData() {
             const hq = normalizeHQ(idxHQ >= 0 ? r[idxHQ] : '');
 
             const areaRaw = (idxArea2 >= 0 && r[idxArea2]) ? r[idxArea2] : (idxArea1 >= 0 ? r[idxArea1] : '');
-            const area = String(areaRaw || 'Other').trim() || 'Other';
+            const area = normalizeArea(areaRaw);
 
             const provRaw = (idxProv2 >= 0 && r[idxProv2]) ? r[idxProv2] : (idxProv1 >= 0 ? r[idxProv1] : '');
             const prov = String(provRaw || 'Other').trim() || 'Other';
@@ -916,7 +1020,7 @@ async function loadAllData() {
 
             const line = normalizeProductLine(getCol(r, /^product.*line.*desc/i));
             const hq = normalizeHQ(getCol(r, /^hq$/i));
-            const area = String(getCol(r, /^area\s*2$|^area\s*new$/i) || getCol(r, /^area$|^vùng/i) || 'Other').trim() || 'Other';
+            const area = normalizeArea(getCol(r, /^area\s*2$|^area\s*new$/i) || getCol(r, /^area$|^vùng/i));
             const prov = String(getCol(r, /^province\s*2$|^province\s*new$/i) || getCol(r, /^province$|^tỉnh/i) || 'Other').trim() || 'Other';
             const cusTypeRaw = String(getCol(r, /^customer.*type\s*2$/i) || getCol(r, /^customer.*type$|^loại.*khách$/i) || '').trim();
             const channel = classifyChannel(cusTypeRaw);
@@ -984,7 +1088,11 @@ async function loadAllData() {
         const isCacheValid = cached && Array.isArray(cached.records) && cached.records.length > 0 &&
           (!remoteUpdatedAt || !cached.fileUpdatedAt || cached.fileUpdatedAt === remoteUpdatedAt);
         if (isCacheValid) {
-          for (let i = 0; i < cached.records.length; i++) dmsRecords.push(cached.records[i]);
+          for (let i = 0; i < cached.records.length; i++) {
+            const cr = cached.records[i];
+            cr.area = normalizeDmsArea(cr.area);
+            dmsRecords.push(cr);
+          }
           logDms(`Đã nạp DMS năm ${y} từ Cache nội bộ (${cached.records.length.toLocaleString('vi-VN')} dòng) — Nếu muốn tải lại, vui lòng nhấn nút Xóa Cache năm cũ!`, 'log-ok');
           continue;
         }
@@ -1363,8 +1471,9 @@ function buildTTSheet(records) {
 
   ttRecs.forEach(r => {
     const hq = (r.hq === 'Hanoi' || r.hq === 'HCMC') ? r.hq : 'HCMC';
-    areasByHQ[hq].add(r.area);
-    addToMap(agg, `${hq}|${r.area}`, r.monthKey, r.netSales);
+    const ar = normalizeArea(r.area);
+    areasByHQ[hq].add(ar);
+    addToMap(agg, `${hq}|${ar}`, r.monthKey, r.netSales);
   });
 
   const rows = [];
@@ -1402,7 +1511,7 @@ function buildTTGeoSheet(dmsRecords, isActiveCount) {
   if (hasDms) {
     dmsRecords.forEach(r => {
       const hqLbl = (r.hq === '2.North' || r.hq === '1.South') ? r.hq : '1.South';
-      const ar = r.area || 'Other';
+      const ar = normalizeArea(r.area);
       const pr = r.prov || 'Other';
       if (!geoTree[hqLbl][ar]) geoTree[hqLbl][ar] = new Set();
       geoTree[hqLbl][ar].add(pr);
@@ -1578,13 +1687,12 @@ function buildMTVolAreaSheet(records) {
   const timeCols = buildTimeColumns('short');
   const mtRecs = records.filter(r => r.channel === 'MT' && !r.isDisc);
 
-  // Cây dữ liệu: tree[hq][area][customerType] -> Map(baseSku -> { sku, desc, monthMap })
   const tree = {};
   const salesByHqAreaCus = {};
 
   mtRecs.forEach(r => {
-    const hq = r.hq || 'Other';
-    const ar = r.area || 'Other';
+    const hq = normalizeHQ(r.hq);
+    const ar = normalizeArea(r.area);
     const ct = r.mtCusType;
 
     if (!tree[hq]) tree[hq] = {};
@@ -1775,6 +1883,12 @@ function selectSheet(name) {
   renderActiveSheet();
 }
 
+function getTimeColThemeClass(c) {
+  if (c.type === 'growth') return 'col-grow';
+  if (c.year === 2026) return 'col-y2026';
+  return '';
+}
+
 function renderActiveSheet() {
   const sheetData = BUILT_SHEETS[ACTIVE_SHEET];
   if (!sheetData) {
@@ -1809,8 +1923,8 @@ function renderActiveSheet() {
     html += `<th class="${cls}"></th>`;
   });
   timeCols.forEach(c => {
-    const yCls = c.year === 2026 ? ' class="col-y2026"' : '';
-    html += `<th${yCls}>${c.yearLabel}</th>`;
+    const themeCls = getTimeColThemeClass(c);
+    html += `<th${themeCls ? ` class="${themeCls}"` : ''}>${c.yearLabel}</th>`;
   });
   html += '</tr>';
 
@@ -1820,8 +1934,8 @@ function renderActiveSheet() {
     html += `<th class="${cls}">${escapeHtml(h)}</th>`;
   });
   timeCols.forEach(c => {
-    const yCls = c.year === 2026 ? ' class="col-y2026"' : '';
-    html += `<th${yCls}>${escapeHtml(c.monthLabel)}</th>`;
+    const themeCls = getTimeColThemeClass(c);
+    html += `<th${themeCls ? ` class="${themeCls}"` : ''}>${escapeHtml(c.monthLabel)}</th>`;
   });
   html += '</tr></thead><tbody>';
 
@@ -1843,8 +1957,8 @@ function renderActiveSheet() {
         html += `<td class="${cls}">${escapeHtml(txt)}</td>`;
       });
       timeCols.forEach(c => {
-        const yCls = c.year === 2026 ? ' class="col-y2026"' : '';
-        html += `<td${yCls}>${escapeHtml(c.monthLabel)}</td>`;
+        const themeCls = getTimeColThemeClass(c);
+        html += `<td${themeCls ? ` class="${themeCls}"` : ''}>${escapeHtml(c.monthLabel)}</td>`;
       });
       html += '</tr>';
       return;
@@ -1870,7 +1984,8 @@ function renderActiveSheet() {
       }
       const v = r.vals ? r.vals[c.key] : 0;
       let cls = 'num';
-      if (c.year === 2026) cls += ' col-y2026';
+      const themeCls = getTimeColThemeClass(c);
+      if (themeCls) cls += ' ' + themeCls;
       if (c.type === 'growth') {
         if (v > 0.0001) cls += ' pct-pos';
         else if (v < -0.0001) cls += ' pct-neg';
@@ -1923,6 +2038,12 @@ function exportAllSheetsExcel() {
   const styleHdrOrange2026 = {
     font: { name: 'Aptos Narrow', bold: true, color: { rgb: 'FFFFFF' }, sz: 11 },
     fill: { fgColor: { rgb: 'C65911' } },
+    alignment: { horizontal: 'center', vertical: 'center' },
+    border: hdrBorder
+  };
+  const styleHdrYellowGrow = {
+    font: { name: 'Aptos Narrow', bold: true, color: { rgb: '000000' }, sz: 11 },
+    fill: { fgColor: { rgb: 'FFC000' } },
     alignment: { horizontal: 'center', vertical: 'center' },
     border: hdrBorder
   };
@@ -1988,22 +2109,45 @@ function exportAllSheetsExcel() {
         const isLeft = C < leftCount;
         const tCol = isLeft ? null : timeCols[C - leftCount];
         const isY2026 = Boolean(tCol && tCol.year === 2026);
+        const isGrow = Boolean(tCol && tCol.type === 'growth');
 
         if (rType === 'hdr-y' || rType === 'hdr-m') {
-          ws[addr].s = isY2026 ? styleHdrOrange2026 : styleHdrBlue;
+          ws[addr].s = isGrow ? styleHdrYellowGrow : (isY2026 ? styleHdrOrange2026 : styleHdrBlue);
           continue;
         }
 
-        const isGrow = tCol && tCol.type === 'growth';
         const isSpacerCol = tCol && tCol.type === 'spacer';
+        const isSummaryRow = (rType === 'subtotal' || rType === 'area-total' || rType === 'total' || rType === 'grand');
 
         const cellStyle = {
-          font: { name: 'Aptos Narrow', sz: 11, bold: (rType === 'subtotal' || rType === 'area-total' || rType === 'total' || rType === 'grand' || rType === 'discount') },
+          font: { name: 'Aptos Narrow', sz: 11, bold: (isSummaryRow || rType === 'discount' || (isGrow && ws[addr].t === 'n' && Math.abs(ws[addr].v) > 0.0001)) },
           border: baseBorder,
           alignment: { horizontal: isLeft ? 'left' : 'right', vertical: 'center' }
         };
 
-        if (rType === 'subtotal') {
+        if (isGrow) {
+          if (rType === 'subtotal') {
+            cellStyle.fill = { fgColor: { rgb: 'FFE699' } };
+            cellStyle.font.color = { rgb: '000000' };
+          } else if (rType === 'area-total') {
+            cellStyle.fill = { fgColor: { rgb: 'FFF2CC' } };
+            cellStyle.font.color = { rgb: '000000' };
+          } else if (rType === 'total') {
+            cellStyle.fill = { fgColor: { rgb: 'FFD966' } };
+            cellStyle.font.color = { rgb: '000000' };
+          } else if (rType === 'grand') {
+            cellStyle.fill = { fgColor: { rgb: 'FFC000' } };
+            cellStyle.font.color = { rgb: '000000' };
+          } else {
+            cellStyle.fill = { fgColor: { rgb: 'FFFBEB' } };
+            if (rType === 'data' && ws[addr].t === 'n') {
+              if (ws[addr].v > 0.0001) cellStyle.font.color = { rgb: '155724' };
+              else if (ws[addr].v < -0.0001) cellStyle.font.color = { rgb: 'B71C1C' };
+            } else {
+              cellStyle.font.color = { rgb: '000000' };
+            }
+          }
+        } else if (rType === 'subtotal') {
           cellStyle.fill = { fgColor: { rgb: isY2026 ? 'F8CBAD' : 'C1E5F5' } };
           cellStyle.font.color = { rgb: '000000' };
         } else if (rType === 'area-total') {
