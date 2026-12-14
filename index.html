@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Báo Cáo Mix Performance (All Product Lines - ZIP JSON)</title>
+<title>Summary Performance (All Product Lines)</title>
 <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;500;600;700&family=Raleway:wght@600;700&display=swap" rel="stylesheet">
 <style>
 :root {
@@ -159,13 +159,13 @@ tr.row-subhdr-m td { background: var(--ac) !important; color: #fff !important; f
 <body>
 <div id="app" hidden>
   <header>
-    <h1>Báo Cáo Mix Performance (Toàn Ngành Hàng)</h1>
+    <h1>Summary Performance (All Product Lines)</h1>
     <button class="btn-outline" onclick="logout()">Đăng xuất</button>
   </header>
 
   <div class="controls">
-    <button class="btn-load" id="btnLoad" onclick="loadAllData()">Tải &amp; Xử lý Dữ liệu (QAD + DMS từ 2025)</button>
-    <button class="btn-excel" id="btnExport" onclick="exportAllSheetsExcel()" disabled>Tải Excel (Toàn bộ 15 Sheet)</button>
+    <button class="btn-load" id="btnLoad" onclick="loadAllData()">Xử lí dữ liệu</button>
+    <button class="btn-excel" id="btnExport" onclick="exportAllSheetsExcel()" disabled>Tải full file Excel</button>
     <button class="btn-outline" id="btnClearCache" onclick="clearHistoryCache()" title="Xóa dữ liệu năm cũ (2025) đã lưu trong trình duyệt để tải lại từ Supabase">Xóa Cache năm cũ</button>
     <span id="status" class="status-msg"></span>
   </div>
@@ -184,29 +184,29 @@ tr.row-subhdr-m td { background: var(--ac) !important; color: #fff !important; f
   <main>
     <div class="tabs-bar" id="tabsBar"></div>
     <div class="sheet-info">
-      <span id="sheetTitleInfo">Chưa có dữ liệu. Nhấn "Tải &amp; Xử lý Dữ liệu" để bắt đầu.</span>
+      <span id="sheetTitleInfo">Chưa có dữ liệu. Nhấn "Xử lí dữ liệu" để bắt đầu.</span>
       <span id="sheetNoteInfo"></span>
     </div>
     <div class="wrap" id="tableView">
       <div style="padding: 36px; text-align: center; color: var(--mut); font-style: italic;">
-        Vui lòng nhấn "Tải &amp; Xử lý Dữ liệu (QAD + DMS từ 2025)" để nạp dữ liệu từ hệ thống...
+        Vui lòng nhấn "Xử lí dữ liệu" để nạp dữ liệu từ hệ thống...
       </div>
     </div>
 
     <div class="logs-grid">
       <div class="log-panel">
         <div class="log-header">
-          <span>Log Stream QAD (qadYYYY.zip &amp; master.xlsx)</span>
+          <span>Log Stream QAD</span>
           <button class="btn-outline" style="color:#cfe3dc; border-color:#495a55; padding:2px 8px;" onclick="toggleLog('logQad')">Thu gọn / Mở rộng</button>
         </div>
-        <div class="log-body" id="logQad">Log QAD đã sẵn sàng. Bấm nút "Tải &amp; Xử lý Dữ liệu" để nạp qad2025.zip, qad2026.zip...</div>
+        <div class="log-body" id="logQad">Log QAD đã sẵn sàng. Bấm nút "Xử lí dữ liệu" để nạp.</div>
       </div>
       <div class="log-panel">
         <div class="log-header dms-hdr">
-          <span>Log Stream DMS (dmsYYYY.zip &rarr; TT Out &amp; TT active)</span>
+          <span>Log Stream DMS</span>
           <button class="btn-outline" style="color:#b8e8f5; border-color:#3a5c66; padding:2px 8px;" onclick="toggleLog('logDms')">Thu gọn / Mở rộng</button>
         </div>
-        <div class="log-body" id="logDms">Log DMS đã sẵn sàng. Bấm nút "Tải &amp; Xử lý Dữ liệu" để nạp dms2025.zip, dms2026.zip...</div>
+        <div class="log-body" id="logDms">Log DMS đã sẵn sàng. Bấm nút "Xử lí dữ liệu" để nạp...</div>
       </div>
     </div>
   </main>
@@ -577,7 +577,7 @@ async function loadAllData() {
     $('#status').className = 'status-msg';
     $('#status').textContent = 'Đang tải cấu hình & dữ liệu...';
 
-    logD('Bắt đầu tải cấu hình mapping từ Google Apps Script (planUrl)...');
+    logD('Chuẩn bị cấu hình...');
     const res = await fetch(CFG.planUrl);
     const json = await res.json();
 
@@ -594,10 +594,10 @@ async function loadAllData() {
         if (code) skuMap[cleanSku(code)] = String(r[keys[1]] || '').trim();
       }
     });
-    logD(`Đã tải mapping: ${Object.keys(unitMap).length} đơn vị tính, ${Object.keys(skuMap).length} SKU chuẩn.`);
+    logD(`Hoàn tất cấu hình: ${Object.keys(unitMap).length} đơn vị tính, ${Object.keys(skuMap).length} SKU chuẩn.`);
 
     // Tải master.xlsx
-    logD('Đang tải file master.xlsx từ bucket qad...');
+    logD('Kiểm thử dữ liệu...');
     const { data: masterBlob, error: mErr } = await sb.storage.from(CFG.bucket).download('master.xlsx');
     if (mErr) throw new Error('Không tải được master.xlsx: ' + mErr.message);
     const mWB = XLSX.read(await masterBlob.arrayBuffer(), { type: 'array' });
@@ -617,7 +617,7 @@ async function loadAllData() {
         }
       });
     });
-    logD(`Đã nạp master.xlsx: ${masterMap.size} mã sản phẩm.`);
+    logD(`Đã kiểm thử: ${masterMap.size} mã sản phẩm.`);
 
     const getCartonQty = (sku, qty, uom) => {
       const baseSku = cleanSku(sku);
@@ -639,8 +639,8 @@ async function loadAllData() {
       const rx = new RegExp(`^${prefix}[\\s_\\-\\.]*${year}\\.zip$`, 'i');
       return bucketNames.find(n => rx.test(n)) || `${prefix}${year}.zip`;
     };
-    logQad(`Tìm thấy ${bucketNames.length} file trong bucket "${CFG.bucket}".`);
-    logQad(`Bắt đầu quét các gói nén từ ${CFG.zipPrefix}2025.zip đến ${CFG.zipPrefix}${endYear}.zip...`);
+    logQad(`Tìm thấy ${bucketNames.length} file từ hệ thống.`);
+    logQad(`Bắt đầu quét dữ liệu từ 2025 đến ${endYear}...`);
 
     const records = [];
     const loadedMonths = [];
@@ -653,7 +653,7 @@ async function loadAllData() {
         if (cached && Array.isArray(cached.records) && cached.records.length > 0) {
           for (let i = 0; i < cached.records.length; i++) records.push(cached.records[i]);
           (cached.months || []).forEach(mObj => loadedMonths.push(mObj));
-          logD(`Đã nạp năm ${y} từ Cache nội bộ (${cached.records.length.toLocaleString('vi-VN')} dòng, lưu lúc ${new Date(cached.savedAt).toLocaleString('vi-VN')}) — không tốn Egress!`, 'log-ok');
+          logD(`Đã nạp năm ${y} từ Cache nội bộ (${cached.records.length.toLocaleString('vi-VN')} dòng, lưu lúc ${new Date(cached.savedAt).toLocaleString('vi-VN')}) — không tải lại!`, 'log-ok');
           continue;
         }
       }
@@ -838,7 +838,7 @@ async function loadAllData() {
     }
 
     // ======================== NẠP DỮ LIỆU DMS (dmsYYYY.zip) CHO TT Out & TT active ========================
-    logDms(`Bắt đầu quét dữ liệu DMS từ ${CFG.dmsPrefix}2025.zip đến ${CFG.dmsPrefix}${endYear}.zip (bucket "${CFG.bucket}")...`);
+    logDms(`Bắt đầu quét dữ liệu DMS từ 2025 đến ${endYear}...`);
     const dmsRecords = [];
     let dmsMissingCount = 0;
 
@@ -849,7 +849,7 @@ async function loadAllData() {
         const cached = await getCachedYear(cacheKey);
         if (cached && Array.isArray(cached.records) && cached.records.length > 0) {
           for (let i = 0; i < cached.records.length; i++) dmsRecords.push(cached.records[i]);
-          logDms(`Đã nạp DMS năm ${y} từ Cache nội bộ (${cached.records.length.toLocaleString('vi-VN')} dòng) — không tốn Egress!`, 'log-ok');
+          logDms(`Đã nạp DMS năm ${y} từ Cache nội bộ (${cached.records.length.toLocaleString('vi-VN')} dòng) — không tải lại!`, 'log-ok');
           continue;
         }
       }
