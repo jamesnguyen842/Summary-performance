@@ -131,9 +131,13 @@ tr.row-discount td { background: #fff8e6 !important; color: #8a5300; font-style:
 tr.row-subhdr-y td { background: #264a44 !important; color: #fff !important; font-weight: 700; text-align: center; }
 tr.row-subhdr-m td { background: var(--ac) !important; color: #fff !important; font-weight: 600; text-align: center; }
 
-/* Log box (always kept visible) */
+/* Dual Log Streams (QAD & DMS riêng biệt) */
+.logs-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+  gap: 14px; margin-top: 18px;
+}
 .log-panel {
-  margin-top: 18px; border-radius: 8px; overflow: hidden;
+  border-radius: 8px; overflow: hidden;
   border: 1px solid #333; background: #1b1f1e;
 }
 .log-header {
@@ -141,10 +145,12 @@ tr.row-subhdr-m td { background: var(--ac) !important; color: #fff !important; f
   padding: 7px 14px; background: #262c2a; color: #cfe3dc;
   font-size: 12px; font-weight: 600;
 }
-#debugView {
+.log-header.dms-hdr { background: #1e3338; color: #b8e8f5; }
+.log-body {
   padding: 12px 14px; color: #9ef0b5; font-family: Consolas, Monaco, monospace;
-  font-size: 12px; line-height: 1.55; max-height: 220px; overflow-y: auto;
+  font-size: 12px; line-height: 1.55; height: 220px; overflow-y: auto;
 }
+#logDms { color: #a8e4ff; }
 .log-warn { color: #ffd166; }
 .log-err { color: #ff6b6b; }
 .log-ok { color: #6ef2a5; font-weight: 700; }
@@ -158,7 +164,7 @@ tr.row-subhdr-m td { background: var(--ac) !important; color: #fff !important; f
   </header>
 
   <div class="controls">
-    <button class="btn-load" id="btnLoad" onclick="loadAllData()">Tải &amp; Xử lý Dữ liệu (qadYYYY.zip từ 2025)</button>
+    <button class="btn-load" id="btnLoad" onclick="loadAllData()">Tải &amp; Xử lý Dữ liệu (QAD + DMS từ 2025)</button>
     <button class="btn-excel" id="btnExport" onclick="exportAllSheetsExcel()" disabled>Tải Excel (Toàn bộ 15 Sheet)</button>
     <button class="btn-outline" id="btnClearCache" onclick="clearHistoryCache()" title="Xóa dữ liệu năm cũ (2025) đã lưu trong trình duyệt để tải lại từ Supabase">Xóa Cache năm cũ</button>
     <span id="status" class="status-msg"></span>
@@ -183,16 +189,25 @@ tr.row-subhdr-m td { background: var(--ac) !important; color: #fff !important; f
     </div>
     <div class="wrap" id="tableView">
       <div style="padding: 36px; text-align: center; color: var(--mut); font-style: italic;">
-        Vui lòng nhấn "Tải &amp; Xử lý Dữ liệu (qadYYYY.zip từ 2025)" để nạp dữ liệu từ hệ thống...
+        Vui lòng nhấn "Tải &amp; Xử lý Dữ liệu (QAD + DMS từ 2025)" để nạp dữ liệu từ hệ thống...
       </div>
     </div>
 
-    <div class="log-panel">
-      <div class="log-header">
-        <span>Log Chẩn đoán &amp; Trạng thái nạp file (giữ log cố định)</span>
-        <button class="btn-outline" style="color:#cfe3dc; border-color:#495a55; padding:2px 8px;" onclick="toggleLog()">Thu gọn / Mở rộng</button>
+    <div class="logs-grid">
+      <div class="log-panel">
+        <div class="log-header">
+          <span>Log Stream QAD (qadYYYY.zip &amp; master.xlsx)</span>
+          <button class="btn-outline" style="color:#cfe3dc; border-color:#495a55; padding:2px 8px;" onclick="toggleLog('logQad')">Thu gọn / Mở rộng</button>
+        </div>
+        <div class="log-body" id="logQad">Log QAD đã sẵn sàng. Bấm nút "Tải &amp; Xử lý Dữ liệu" để nạp qad2025.zip, qad2026.zip...</div>
       </div>
-      <div id="debugView">Log Chẩn đoán đã sẵn sàng. Bấm nút "Tải &amp; Xử lý Dữ liệu" để nạp qad2025.zip, qad2026.zip...</div>
+      <div class="log-panel">
+        <div class="log-header dms-hdr">
+          <span>Log Stream DMS (dmsYYYY.zip &rarr; TT Out &amp; TT active)</span>
+          <button class="btn-outline" style="color:#b8e8f5; border-color:#3a5c66; padding:2px 8px;" onclick="toggleLog('logDms')">Thu gọn / Mở rộng</button>
+        </div>
+        <div class="log-body" id="logDms">Log DMS đã sẵn sàng. Bấm nút "Tải &amp; Xử lý Dữ liệu" để nạp dms2025.zip, dms2026.zip...</div>
+      </div>
     </div>
   </main>
 </div>
@@ -208,6 +223,7 @@ const CFG = {
   key: 'sb_publishable_qDGjgGQ06a5w8_DM903-UQ_cMEuI-lw',
   bucket: 'qad',
   zipPrefix: 'qad',
+  dmsPrefix: 'dms',
   planUrl: 'https://script.google.com/macros/s/AKfycbyqGQoY8K6mCNxNq_sUjlzN-PdgH-DqnfKG-J15XGHAi2eJcIlQqtT5iszbaE0Sg7pLoQ/exec'
 };
 const HOME_URL = 'https://jamesnguyen842.github.io/Summary-MKT-Report/';
@@ -237,30 +253,47 @@ const HCMC_AREA_ORDER  = ['Central', 'Eastern', 'HCMC', 'HLEC', 'North Mekong', 
 const sb = supabase.createClient(CFG.url, CFG.key);
 const $ = s => document.querySelector(s);
 
-let RAW_RECORDS = [];        // Toàn bộ bản ghi đã chuẩn hóa từ tất cả các tháng
+let RAW_RECORDS = [];        // Toàn bộ bản ghi QAD đã chuẩn hóa từ tất cả các tháng
+let DMS_RECORDS = [];        // Toàn bộ bản ghi DMS (cho TT Out & TT active)
 let LOADED_MONTHS = [];      // Danh sách tháng YYYY.MM thực tế đã đọc được
 let REPORT_YEARS = [2025, 2026];
 let LATEST_YEAR = 2026;
 let LATEST_MONTH_NUM = 12;
 let ACTIVE_SHEET = 'Sum';
 let BUILT_SHEETS = {};
-let debugLines = [];
+let qadLogLines = [];
+let dmsLogLines = [];
 
-function logD(msg, cls = '') {
+function logQad(msg, cls = '') {
   const ts = new Date().toLocaleTimeString('vi-VN');
   const html = cls ? `<div class="${cls}">[${ts}] &gt; ${msg}</div>` : `<div>[${ts}] &gt; ${msg}</div>`;
-  debugLines.push(html);
-  const el = $('#debugView');
+  qadLogLines.push(html);
+  const el = $('#logQad');
   if (el) {
-    el.innerHTML = debugLines.join('');
+    el.innerHTML = qadLogLines.join('');
     el.scrollTop = el.scrollHeight;
   }
-  console.log(msg);
+  console.log('[QAD]', msg);
 }
 
-function toggleLog() {
-  const el = $('#debugView');
-  el.hidden = !el.hidden;
+function logDms(msg, cls = '') {
+  const ts = new Date().toLocaleTimeString('vi-VN');
+  const html = cls ? `<div class="${cls}">[${ts}] &gt; ${msg}</div>` : `<div>[${ts}] &gt; ${msg}</div>`;
+  dmsLogLines.push(html);
+  const el = $('#logDms');
+  if (el) {
+    el.innerHTML = dmsLogLines.join('');
+    el.scrollTop = el.scrollHeight;
+  }
+  console.log('[DMS]', msg);
+}
+
+// Alias giữ tương thích
+const logD = logQad;
+
+function toggleLog(id) {
+  const el = document.getElementById(id);
+  if (el) el.hidden = !el.hidden;
 }
 
 async function checkAuth() {
@@ -328,6 +361,48 @@ function normalizeProductLine(rawDesc) {
   if (u.includes('CELLOX')) return 'Cellox';
   if (u.includes('KOH KAE')) return 'Koh Kae';
   s = s.replace(/^promotion\s*-\s*/i, '').replace(/^FG\s*\([^)]*\)\s*[A-Z]*\s*-\s*/i, '').trim();
+  return s || 'Other';
+}
+
+function normalizeDmsProductLine(brandRaw, subLineRaw, chiaRaw, mainLineRaw, prodNameRaw) {
+  const candidates = [brandRaw, subLineRaw, chiaRaw, mainLineRaw, prodNameRaw];
+  for (const c of candidates) {
+    const s = String(c || '').trim();
+    if (!s || /^other$/i.test(s) || /^ngành hàng khuyến mãi$/i.test(s)) continue;
+    const u = s.toUpperCase();
+    if (u.includes('MIX')) return 'MIX';
+    if (u.includes('BITEEZ')) return 'BiteeZ';
+    if (u.includes('PARTEEZ')) return 'ParteeZ';
+    if (u.includes('MIEN') || u.includes('MIẾN') || u.includes('SONG LONG') || u.includes('SONG LÂN') || u.includes('VERMICELLI')) return 'Vermicelli';
+    if (u.includes('YAPPY')) return 'Yappy';
+    if (u.includes('CANNED') || u.includes('CÁ HỘP')) return 'Canned Fish';
+    if (u.includes('EMOS') || u.includes("E'MOS") || u.includes('E’MOS')) return "E'mos Tissue";
+    if (u.includes('GAMBOL')) return 'Gambol Footwear';
+    if (u.includes('M150') || u.includes('M-150')) return 'M150 Energy Drink';
+    if (u.includes('RANONG')) return 'Ranong Tea';
+    if (u.includes('KIM CHI')) return 'ICB Kim Chi';
+    if (u.includes('UHT') || u.includes('SỮA ĐẬU NÀNH')) return 'ICB Soymilk UHT';
+    if (u.includes('SOYMILK') || u.includes('SOYAMILK')) return 'ICB Soymilk';
+    if (u.includes('TOFU')) return 'ICB-Tofu';
+    if (u.includes('CELLOX')) return 'Cellox';
+    if (u.includes('KOH KAE') || u.includes('KOH_KAE')) return 'Koh Kae';
+  }
+  return 'Other';
+}
+
+function normalizeDmsHQ(hqRaw) {
+  const s = String(hqRaw || '').trim();
+  const u = s.toUpperCase();
+  if (u.includes('NORTH') || u.includes('HANOI') || u.includes('HA NOI')) return '2.North';
+  if (u.includes('SOUTH') || u.includes('HCMC') || u.includes('HCM')) return '1.South';
+  return s || '1.South';
+}
+
+function normalizeDmsArea(areaRaw) {
+  let s = String(areaRaw || '').trim();
+  if (!s) return 'Other';
+  // Bỏ số thứ tự đầu dòng kiểu "1. HCMC", "3. South Mekong", "4. North East"
+  s = s.replace(/^\d+\.\s*/, '').trim();
   return s || 'Other';
 }
 
@@ -401,11 +476,23 @@ function fmtPct(v) {
 }
 
 // Tìm entry YYYY.MM.json bên trong ZIP (hỗ trợ cả trường hợp nằm trong thư mục con)
-function findJsonEntryInZip(zip, monthKey) {
-  const exact = zip.file(`${monthKey}.json`);
-  if (exact) return exact;
-  const rx = new RegExp(`(?:^|/)${monthKey.replace('.', '\\.')}\\.json$`, 'i');
-  const foundName = Object.keys(zip.files).find(k => !zip.files[k].dir && rx.test(k));
+function findJsonEntryInZip(zip, year, month) {
+  const mm = String(month).padStart(2, '0');
+  const mNoPad = String(month);
+  const candidates = [
+    `${year}.${mm}.json`,
+    `${year}.${mNoPad}.json`,
+    `${mm}.${year}.json`,
+    `${mNoPad}.${year}.json`,
+    `${year}-${mm}.json`,
+    `${year}_${mm}.json`
+  ];
+  for (const c of candidates) {
+    const exact = zip.file(c);
+    if (exact) return exact;
+  }
+  const rxList = candidates.map(c => new RegExp(`(?:^|/)${c.replace('.', '\\.')}$`, 'i'));
+  const foundName = Object.keys(zip.files).find(k => !zip.files[k].dir && rxList.some(rx => rx.test(k)));
   return foundName ? zip.files[foundName] : null;
 }
 
@@ -471,7 +558,7 @@ async function clearHistoryCache() {
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
-    logD('Đã xóa toàn bộ Cache năm cũ trong trình duyệt. Lần bấm Tải dữ liệu tiếp theo sẽ nạp lại từ Supabase.', 'log-ok');
+    logQad('Đã xóa Cache QAD năm cũ.', 'log-ok'); logDms('Đã xóa Cache DMS năm cũ.', 'log-ok');
     $('#status').textContent = 'Đã xóa Cache năm cũ!';
   } catch (e) {
     logD('Lỗi khi xóa Cache: ' + e.message, 'log-err');
@@ -481,8 +568,10 @@ async function clearHistoryCache() {
 // ======================== DATA LOADING (FROM qadYYYY.zip) ========================
 async function loadAllData() {
   try {
-    debugLines = [];
-    $('#debugView').hidden = false;
+    qadLogLines = [];
+    dmsLogLines = [];
+    $('#logQad').hidden = false;
+    $('#logDms').hidden = false;
     $('#btnLoad').disabled = true;
     $('#btnExport').disabled = true;
     $('#status').className = 'status-msg';
@@ -543,7 +632,15 @@ async function loadAllData() {
     const endYear = Math.max(2025, now.getFullYear());
     const endMonthCurrYear = now.getMonth() + 1;
 
-    logD(`Bắt đầu quét các gói nén từ ${CFG.zipPrefix}2025.zip đến ${CFG.zipPrefix}${endYear}.zip...`);
+    // Liệt kê file trong bucket để khớp không phân biệt hoa/thường (vd: DMS2025.zip hay dms2025.zip)
+    const { data: bucketList } = await sb.storage.from(CFG.bucket).list('', { limit: 500 });
+    const bucketNames = (bucketList || []).map(f => f.name).filter(Boolean);
+    const findBucketZip = (prefix, year) => {
+      const rx = new RegExp(`^${prefix}[\\s_\\-\\.]*${year}\\.zip$`, 'i');
+      return bucketNames.find(n => rx.test(n)) || `${prefix}${year}.zip`;
+    };
+    logQad(`Tìm thấy ${bucketNames.length} file trong bucket "${CFG.bucket}".`);
+    logQad(`Bắt đầu quét các gói nén từ ${CFG.zipPrefix}2025.zip đến ${CFG.zipPrefix}${endYear}.zip...`);
 
     const records = [];
     const loadedMonths = [];
@@ -563,7 +660,7 @@ async function loadAllData() {
 
       const yearRecords = [];
       const yearMonths = [];
-      const zipFileName = `${CFG.zipPrefix}${y}.zip`;
+      const zipFileName = findBucketZip(CFG.zipPrefix, y);
       $('#status').textContent = `Đang tải ${zipFileName}...`;
 
       const { data: zipBlob, error: zErr } = await sb.storage.from(CFG.bucket).download(zipFileName);
@@ -581,7 +678,7 @@ async function loadAllData() {
       for (let m = 1; m <= maxM; m++) {
         const monthKey = `${y}.${String(m).padStart(2, '0')}`;
         const expectedJson = `${monthKey}.json`;
-        const entry = findJsonEntryInZip(zip, monthKey);
+        const entry = findJsonEntryInZip(zip, y, m);
 
         if (!entry) {
           missingCount++;
@@ -740,7 +837,115 @@ async function loadAllData() {
       }
     }
 
+    // ======================== NẠP DỮ LIỆU DMS (dmsYYYY.zip) CHO TT Out & TT active ========================
+    logDms(`Bắt đầu quét dữ liệu DMS từ ${CFG.dmsPrefix}2025.zip đến ${CFG.dmsPrefix}${endYear}.zip (bucket "${CFG.bucket}")...`);
+    const dmsRecords = [];
+    let dmsMissingCount = 0;
+
+    for (let y = 2025; y <= endYear; y++) {
+      const isHistoricalYear = (y < endYear);
+      const cacheKey = `dms_${y}`;
+      if (isHistoricalYear) {
+        const cached = await getCachedYear(cacheKey);
+        if (cached && Array.isArray(cached.records) && cached.records.length > 0) {
+          for (let i = 0; i < cached.records.length; i++) dmsRecords.push(cached.records[i]);
+          logDms(`Đã nạp DMS năm ${y} từ Cache nội bộ (${cached.records.length.toLocaleString('vi-VN')} dòng) — không tốn Egress!`, 'log-ok');
+          continue;
+        }
+      }
+
+      const yearDmsRecords = [];
+      const zipFileName = findBucketZip(CFG.dmsPrefix, y);
+      $('#status').textContent = `Đang tải ${zipFileName}...`;
+
+      const { data: zipBlob, error: zErr } = await sb.storage.from(CFG.bucket).download(zipFileName);
+      if (zErr || !zipBlob) {
+        dmsMissingCount++;
+        logDms(`không tìm thấy file ${zipFileName}` + (zErr ? ` (${zErr.message})` : ''), 'log-warn');
+        continue;
+      }
+
+      const mbStr = (zipBlob.size / (1024 * 1024)).toFixed(2);
+      logDms(`Đã tải ${zipFileName} (${mbStr} MB), đang giải nén...`);
+      const zip = await JSZip.loadAsync(await zipBlob.arrayBuffer());
+      const zipEntries = Object.keys(zip.files).filter(k => !zip.files[k].dir);
+      logDms(`  -> Bên trong ${zipFileName} có ${zipEntries.length} file: ${zipEntries.slice(0, 12).join(', ')}`);
+
+      const maxM = (y === endYear) ? endMonthCurrYear : 12;
+      for (let m = 1; m <= maxM; m++) {
+        const monthKey = `${y}.${String(m).padStart(2, '0')}`;
+        const expectedJson = `${monthKey}.json`;
+        const entry = findJsonEntryInZip(zip, y, m);
+
+        if (!entry) {
+          dmsMissingCount++;
+          logDms(`không tìm thấy file ${expectedJson} trong ${zipFileName}`, 'log-warn');
+          continue;
+        }
+
+        $('#status').textContent = `Đang xử lý ${zipFileName} -> ${expectedJson}...`;
+        const jsonStr = await entry.async('string');
+        const parsed = JSON.parse(jsonStr);
+        let dmsRowCount = 0;
+
+        if (parsed && Array.isArray(parsed.cols) && Array.isArray(parsed.rows)) {
+          const cols = parsed.cols;
+          const idxSku      = findColIdx(cols, /^mã\s*sp$/i);
+          const idxProd     = findColIdx(cols, /^sản\s*phẩm$/i);
+          const idxBrand    = findColIdx(cols, /^tên\s*nhãn\s*hàng$/i);
+          const idxSubLine  = findColIdx(cols, /^tên\s*ngành\s*hàng\s*con$/i);
+          const idxChia     = findColIdx(cols, /^chia\s*ngành\s*hàng$/i);
+          const idxMainLine = findColIdx(cols, /^tên\s*ngành\s*hàng$/i);
+          const idxNetVat   = findColIdx(cols, /^chưa\s*vat$/i);
+          const idxHQ       = findColIdx(cols, /^hq$/i);
+          const idxArea     = findColIdx(cols, /^new\s*area$|^area$/i);
+          const idxOldProv  = findColIdx(cols, /^old\s*province$/i);
+          const idxNewProv  = findColIdx(cols, /^new\s*province$/i);
+          const idxCusCode  = findColIdx(cols, /^mã\s*khách\s*hàng$|^mã\s*kh$/i);
+          const idxCusId    = findColIdx(cols, /^id\s*khách\s*hàng$/i);
+
+          const rowsArr = parsed.rows;
+          for (let i = 0; i < rowsArr.length; i++) {
+            const r = rowsArr[i];
+            // Bỏ qua dòng tổng đơn hàng (MÃ SP trống)
+            const skuVal = idxSku >= 0 ? r[idxSku] : null;
+            if (skuVal === null || skuVal === undefined || String(skuVal).trim() === '') continue;
+
+            const netSales = idxNetVat >= 0 ? parseNum(r[idxNetVat]) : 0;
+            const line = normalizeDmsProductLine(
+              idxBrand >= 0 ? r[idxBrand] : '',
+              idxSubLine >= 0 ? r[idxSubLine] : '',
+              idxChia >= 0 ? r[idxChia] : '',
+              idxMainLine >= 0 ? r[idxMainLine] : '',
+              idxProd >= 0 ? r[idxProd] : ''
+            );
+            const hq = normalizeDmsHQ(idxHQ >= 0 ? r[idxHQ] : '');
+            const area = normalizeDmsArea(idxArea >= 0 ? r[idxArea] : '');
+            const provRaw = (idxOldProv >= 0 && r[idxOldProv]) ? r[idxOldProv] : (idxNewProv >= 0 ? r[idxNewProv] : '');
+            const prov = String(provRaw || 'Other').trim() || 'Other';
+            const cusRaw = (idxCusCode >= 0 && r[idxCusCode]) ? r[idxCusCode] : (idxCusId >= 0 ? r[idxCusId] : '');
+            const cusId = String(cusRaw || '').trim();
+
+            const rec = { year: y, month: m, monthKey, line, hq, area, prov, cusId, netSales };
+            dmsRecords.push(rec);
+            if (isHistoricalYear) yearDmsRecords.push(rec);
+            dmsRowCount++;
+          }
+        }
+        logDms(`  -> Đã nạp DMS ${expectedJson}: ${dmsRowCount.toLocaleString('vi-VN')} dòng sản phẩm.`);
+      }
+
+      if (isHistoricalYear && yearDmsRecords.length > 0) {
+        await setCachedYear(cacheKey, yearDmsRecords, []);
+        logDms(`Đã lưu Cache nội bộ (IndexedDB) cho DMS năm ${y} (${yearDmsRecords.length.toLocaleString('vi-VN')} dòng).`, 'log-ok');
+      }
+    }
+
+    const dmsLinesFound = [...new Set(dmsRecords.map(r => r.line))].sort();
+    logDms(`HOÀN TẤT DMS! Tổng ${dmsRecords.length.toLocaleString('vi-VN')} dòng sản phẩm, thiếu ${dmsMissingCount} mục. Ngành hàng: ${dmsLinesFound.join(', ') || '(trống)'}`, dmsRecords.length > 0 ? 'log-ok' : 'log-warn');
+
     RAW_RECORDS = records;
+    DMS_RECORDS = dmsRecords;
     LOADED_MONTHS = loadedMonths;
 
     const yearsSet = new Set(loadedMonths.map(x => x.year));
@@ -1064,28 +1269,28 @@ function buildTTSheet(records) {
   };
 }
 
-// ======================== TT OUT & TT ACTIVE ========================
-function buildTTGeoSheet(records, isActiveCount) {
+// ======================== TT OUT & TT ACTIVE (CHỈ LẤY TỪ DMS - KHÔNG FALLBACK QAD) ========================
+function buildTTGeoSheet(dmsRecords, isActiveCount) {
   const timeCols = buildTimeColumns('dot');
-  const ttRecs = records.filter(r => r.channel === 'TT');
-
-  const mapHQLabel = hq => hq === 'Hanoi' ? '2.North' : '1.South';
+  const hasDms = dmsRecords && dmsRecords.length > 0;
   const geoTree = { '1.South': {}, '2.North': {} };
   const agg = {};
 
-  ttRecs.forEach(r => {
-    const hqLbl = mapHQLabel(r.hq);
-    const ar = r.area || 'Other';
-    const pr = r.prov || 'Other';
-    if (!geoTree[hqLbl][ar]) geoTree[hqLbl][ar] = new Set();
-    geoTree[hqLbl][ar].add(pr);
-    const key = `${hqLbl}|${ar}|${pr}`;
-    if (isActiveCount) {
-      if (r.netSales > 0 || r.ctn > 0) addToSetMap(agg, key, r.monthKey, r.shipTo);
-    } else {
-      addToMap(agg, key, r.monthKey, r.netSales);
-    }
-  });
+  if (hasDms) {
+    dmsRecords.forEach(r => {
+      const hqLbl = (r.hq === '2.North' || r.hq === '1.South') ? r.hq : '1.South';
+      const ar = r.area || 'Other';
+      const pr = r.prov || 'Other';
+      if (!geoTree[hqLbl][ar]) geoTree[hqLbl][ar] = new Set();
+      geoTree[hqLbl][ar].add(pr);
+      const key = `${hqLbl}|${ar}|${pr}`;
+      if (isActiveCount) {
+        if (r.netSales > 0 && r.cusId) addToSetMap(agg, key, r.monthKey, r.cusId);
+      } else {
+        addToMap(agg, key, r.monthKey, r.netSales);
+      }
+    });
+  }
 
   const rows = [];
   const hqTotMaps = [];
@@ -1143,9 +1348,11 @@ function buildTTGeoSheet(records, isActiveCount) {
     timeCols,
     rows,
     numFormat: isActiveCount ? 'int' : 'sales',
-    note: isActiveCount
-      ? 'Đếm số điểm bán/Ship-To duy nhất phát sinh giao dịch kênh TT từ QAD (Total năm = unique cả năm).'
-      : 'Tổng hợp NET_SALES kênh TT theo HQ -> Area -> Province từ QAD.'
+    note: hasDms
+      ? (isActiveCount
+          ? 'Nguồn DMS (dmsYYYY.zip): Đếm số điểm bán (MÃ KH) duy nhất phát sinh doanh số Chưa VAT > 0 (Total năm = unique cả năm).'
+          : 'Nguồn DMS (dmsYYYY.zip): Tổng hợp doanh số Sell-out (Chưa VAT) theo HQ -> Area -> Province.')
+      : 'Chưa có dữ liệu DMS cho bộ lọc hiện tại (kiểm tra Log Stream DMS bên dưới).'
   };
 }
 
@@ -1298,6 +1505,10 @@ function rebuildAllSheets() {
     ? RAW_RECORDS
     : RAW_RECORDS.filter(r => r.line === selectedLine);
 
+  const filteredDms = selectedLine === 'ALL'
+    ? DMS_RECORDS
+    : DMS_RECORDS.filter(r => r.line === selectedLine);
+
   const ttRecs = filtered.filter(r => r.channel === 'TT');
   const mtRecs = filtered.filter(r => r.channel === 'MT');
 
@@ -1313,8 +1524,8 @@ function rebuildAllSheets() {
     'TT':        ttSheet,
     'SKU-S(TT)': buildSkuMatrixSheet(ttRecs, { mode: 'sales', splitBy: 'hq', lineLabel: selectedLine }),
     'SKU-V(TT)': buildSkuMatrixSheet(ttRecs, { mode: 'vol',   splitBy: 'hq', lineLabel: selectedLine }),
-    'TT Out':    buildTTGeoSheet(filtered, false),
-    'TT active': buildTTGeoSheet(filtered, true),
+    'TT Out':    buildTTGeoSheet(filteredDms, false),
+    'TT active': buildTTGeoSheet(filteredDms, true),
     'MT':        mtSheet,
     'MT th (2)': buildMTVolDetailSheet(filtered, true),
     'SKU-S(MT)': buildSkuMatrixSheet(mtRecs, { mode: 'sales', splitBy: 'hq', lineLabel: selectedLine }),
