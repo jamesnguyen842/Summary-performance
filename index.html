@@ -580,6 +580,30 @@ async function clearHistoryCache() {
 }
 
 // ======================== DATA LOADING (FROM qadYYYY.zip) ========================
+  async function downloadFresh(fileName, metaObj = null) {
+  try {
+    const { data: { session } } = await sb.auth.getSession();
+    const token = session?.access_token || CFG.key;
+    const ver = metaObj?.updated_at ? encodeURIComponent(metaObj.updated_at) : Date.now();
+    const url = `${CFG.url}/storage/v1/object/authenticated/${CFG.bucket}/${encodeURIComponent(fileName)}?v=${ver}&t=${Date.now()}`;
+    const resp = await fetch(url, {
+      method: 'GET',
+      cache: 'no-store',
+      headers: {
+        'apikey': CFG.key,
+        'Authorization': `Bearer ${token}`,
+        'Cache-Control': 'no-cache, no-store, must-revalidate',
+        'Pragma': 'no-cache'
+      }
+    });
+    if (resp.ok) {
+      return { data: await resp.blob(), error: null };
+    }
+  } catch (e) {
+    console.warn('downloadFresh fallback:', e);
+  }
+  return await sb.storage.from(CFG.bucket).download(fileName);
+}
 async function loadAllData() {
   try {
     qadLogLines = [];
