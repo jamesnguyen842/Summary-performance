@@ -167,8 +167,8 @@ tr.row-subhdr-m td { background: #002060 !important; color: #fff !important; fon
   </header>
 
   <div class="controls">
-    <button class="btn-load" id="btnLoad" onclick="loadAllData()">Tải &amp; Xử lý Dữ liệu (QAD + DMS từ 2025)</button>
-    <button class="btn-excel" id="btnExport" onclick="exportAllSheetsExcel()" disabled>Tải Excel (Toàn bộ 15 Sheet)</button>
+    <button class="btn-load" id="btnLoad" onclick="loadAllData()">Tải &amp; Xử lý Dữ liệu</button>
+    <button class="btn-excel" id="btnExport" onclick="exportAllSheetsExcel()" disabled>Tải Excel</button>
     <button class="btn-outline" id="btnClearCache" onclick="clearHistoryCache()" title="Xóa dữ liệu năm cũ (2025) đã lưu trong trình duyệt để tải lại từ Supabase">Xóa Cache năm cũ</button>
     <span id="status" class="status-msg"></span>
   </div>
@@ -192,7 +192,7 @@ tr.row-subhdr-m td { background: #002060 !important; color: #fff !important; fon
     </div>
     <div class="wrap" id="tableView">
       <div style="padding: 36px; text-align: center; color: var(--mut); font-style: italic;">
-        Vui lòng nhấn "Tải &amp; Xử lý Dữ liệu (QAD + DMS từ 2025)" để nạp dữ liệu từ hệ thống...
+        Vui lòng nhấn "Tải &amp; Xử lý Dữ liệu" để nạp dữ liệu từ hệ thống...
       </div>
     </div>
 
@@ -642,7 +642,7 @@ async function loadAllData() {
     $('#status').className = 'status-msg';
     $('#status').textContent = 'Đang tải cấu hình & dữ liệu...';
 
-    logD('Bắt đầu tải cấu hình mapping từ Google Apps Script (planUrl)...');
+    logD('Đang cấu hình SKU...');
     const res = await fetch(CFG.planUrl, { cache: 'no-store' });
     const json = await res.json();
 
@@ -659,7 +659,7 @@ async function loadAllData() {
         if (code) skuMap[cleanSku(code)] = String(r[keys[1]] || '').trim();
       }
     });
-    logD(`Đã tải mapping: ${Object.keys(unitMap).length} đơn vị tính, ${Object.keys(skuMap).length} SKU chuẩn.`);
+    logD(`Đã cấu hình: ${Object.keys(unitMap).length} units, ${Object.keys(skuMap).length} SKUs.`);
 
     // Liệt kê file trong bucket trước để lấy metadata (updated_at) mới nhất & khớp không phân biệt hoa/thường
     const { data: bucketList } = await sb.storage.from(CFG.bucket).list('', { limit: 500 });
@@ -675,9 +675,9 @@ async function loadAllData() {
     const masterFileName = masterMeta ? masterMeta.name : 'master.xlsx';
 
     // Tải master.xlsx (không dùng cache cũ)
-    logD('Đang tải file master.xlsx từ bucket qad...');
+    logD('Đang cấu hình quy cách sản phẩm...');
     const { data: masterBlob, error: mErr } = await downloadFresh(masterFileName, masterMeta);
-    if (mErr || !masterBlob) throw new Error('Không tải được master.xlsx: ' + (mErr ? mErr.message : 'file rỗng'));
+    if (mErr || !masterBlob) throw new Error('Không tải được cấu hình quy cách: ' + (mErr ? mErr.message : 'file rỗng'));
     const mWB = XLSX.read(await masterBlob.arrayBuffer(), { type: 'array' });
     const masterRaw = XLSX.utils.sheet_to_json(mWB.Sheets[mWB.SheetNames[0]], { defval: null });
 
@@ -695,7 +695,7 @@ async function loadAllData() {
         }
       });
     });
-    logD(`Đã nạp master.xlsx: ${masterMap.size} mã sản phẩm.`);
+    logD(`Đã nạp quy cách cho ${masterMap.size} mã sản phẩm.`);
 
     const getCartonQty = (sku, qty, uom) => {
       const baseSku = cleanSku(sku);
@@ -711,7 +711,7 @@ async function loadAllData() {
     const endMonthCurrYear = now.getMonth() + 1;
 
     logQad(`Tìm thấy ${bucketFiles.length} file trong bucket "${CFG.bucket}".`);
-    logQad(`Bắt đầu quét các gói nén từ ${CFG.zipPrefix}2025.zip đến ${CFG.zipPrefix}${endYear}.zip...`);
+    logQad(`Bắt đầu quét dữ liệu từ 2025 đến ${endYear}...`);
 
     const records = [];
     const loadedMonths = [];
@@ -730,7 +730,7 @@ async function loadAllData() {
         if (isCacheValid) {
           for (let i = 0; i < cached.records.length; i++) records.push(cached.records[i]);
           (cached.months || []).forEach(mObj => loadedMonths.push(mObj));
-          logD(`Đã nạp năm ${y} từ Cache nội bộ (${cached.records.length.toLocaleString('vi-VN')} dòng, lưu lúc ${new Date(cached.savedAt).toLocaleString('vi-VN')}) — không tốn Egress!`, 'log-ok');
+          logD(`Đã nạp năm ${y} từ Cache nội bộ (${cached.records.length.toLocaleString('vi-VN')} dòng, lưu lúc ${new Date(cached.savedAt).toLocaleString('vi-VN')}) — Nếu muốn tải lại, vui lòng nhấn nút Xóa Cache năm cũ!`, 'log-ok');
           continue;
         }
       }
@@ -747,7 +747,7 @@ async function loadAllData() {
       }
 
       const mbStr = (zipBlob.size / (1024 * 1024)).toFixed(2);
-      logD(`Đã tải ${zipFileName} (${mbStr} MB, cập nhật: ${updStr}), đang giải nén...`);
+      logD(`Đã tải ${zipFileName} (${mbStr} MB, cập nhật: ${updStr}), bắt đầu quá trình nạp...`);
       const zip = await JSZip.loadAsync(await zipBlob.arrayBuffer());
 
       const maxM = (y === endYear) ? endMonthCurrYear : 12;
@@ -935,7 +935,7 @@ async function loadAllData() {
           (!remoteUpdatedAt || !cached.fileUpdatedAt || cached.fileUpdatedAt === remoteUpdatedAt);
         if (isCacheValid) {
           for (let i = 0; i < cached.records.length; i++) dmsRecords.push(cached.records[i]);
-          logDms(`Đã nạp DMS năm ${y} từ Cache nội bộ (${cached.records.length.toLocaleString('vi-VN')} dòng) — không tốn Egress!`, 'log-ok');
+          logDms(`Đã nạp DMS năm ${y} từ Cache nội bộ (${cached.records.length.toLocaleString('vi-VN')} dòng) — Nếu muốn tải lại, vui lòng nhấn nút Xóa Cache năm cũ!`, 'log-ok');
           continue;
         }
       }
@@ -951,7 +951,7 @@ async function loadAllData() {
       }
 
       const mbStr = (zipBlob.size / (1024 * 1024)).toFixed(2);
-      logDms(`Đã tải ${zipFileName} (${mbStr} MB, cập nhật: ${updStr}), đang giải nén...`);
+      logDms(`Đã tải ${zipFileName} (${mbStr} MB, cập nhật: ${updStr}), bắt đầu quá trình nạp...`);
       const zip = await JSZip.loadAsync(await zipBlob.arrayBuffer());
       const zipEntries = Object.keys(zip.files).filter(k => !zip.files[k].dir);
       logDms(`  -> Bên trong ${zipFileName} có ${zipEntries.length} file: ${zipEntries.slice(0, 12).join(', ')}`);
