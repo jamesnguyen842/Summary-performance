@@ -544,7 +544,7 @@ async function getCachedYear(year) {
   }
 }
 
-async function setCachedYear(year, records, months) {
+async function setCachedYear(year, records, months, fileUpdatedAt = null) {
   try {
     const db = await openCacheDB();
     await new Promise((resolve, reject) => {
@@ -553,6 +553,7 @@ async function setCachedYear(year, records, months) {
         year,
         records,
         months,
+        fileUpdatedAt,
         savedAt: new Date().toISOString()
       });
       tx.oncomplete = () => resolve();
@@ -580,28 +581,54 @@ async function clearHistoryCache() {
 }
 
 // ======================== DATA LOADING (FROM qadYYYY.zip) ========================
-  async function downloadFresh(fileName, metaObj = null) {
+async function downloadFresh(fileName, metaObj = null) {
+  const ver = metaObj?.updated_at ? encodeURIComponent(metaObj.updated_at) : String(Date.now());
+  const cb = Date.now();
+
+  // Ưu tiên 1: Signed URL kèm tham số ?v=...&cb=... và cache:'no-store' (không cần custom headers nên tránh bị chặn CORS)
+  try {
+    const { data: signed, error: sErr } = await sb.storage.from(CFG.bucket).createSignedUrl(fileName, 120);
+    if (!sErr && signed && signed.signedUrl) {
+      const sep = signed.signedUrl.includes('?') ? '&' : '?';
+      const resp = await fetch(`${signed.signedUrl}${sep}v=${ver}&cb=${cb}`, {
+        method: 'GET',
+        cache: 'no-store'
+      });
+      if (resp.ok) {
+        return { data: await resp.blob(), error: null };
+      }
+      if (resp.status === 404 || resp.status === 400) {
+        return { data: null, error: new Error(`HTTP ${resp.status}`) };
+      }
+    }
+  } catch (e) {
+    console.warn('downloadFresh signedUrl fallback:', e);
+  }
+
+  // Ưu tiên 2: Direct authenticated fetch (chỉ dùng headers chuẩn của Supabase để tránh lỗi CORS preflight)
   try {
     const { data: { session } } = await sb.auth.getSession();
     const token = session?.access_token || CFG.key;
-    const ver = metaObj?.updated_at ? encodeURIComponent(metaObj.updated_at) : Date.now();
-    const url = `${CFG.url}/storage/v1/object/authenticated/${CFG.bucket}/${encodeURIComponent(fileName)}?v=${ver}&t=${Date.now()}`;
+    const url = `${CFG.url}/storage/v1/object/authenticated/${CFG.bucket}/${encodeURIComponent(fileName)}?v=${ver}&cb=${cb}`;
     const resp = await fetch(url, {
       method: 'GET',
       cache: 'no-store',
       headers: {
         'apikey': CFG.key,
-        'Authorization': `Bearer ${token}`,
-        'Cache-Control': 'no-cache, no-store, must-revalidate',
-        'Pragma': 'no-cache'
+        'Authorization': `Bearer ${token}`
       }
     });
     if (resp.ok) {
       return { data: await resp.blob(), error: null };
     }
+    if (resp.status === 404 || resp.status === 400) {
+      return { data: null, error: new Error(`HTTP ${resp.status}`) };
+    }
   } catch (e) {
-    console.warn('downloadFresh fallback:', e);
+    console.warn('downloadFresh direct fallback:', e);
   }
+
+  // Ưu tiên 3: Fallback mặc định của Supabase SDK
   return await sb.storage.from(CFG.bucket).download(fileName);
 }
 async function loadAllData() {
@@ -616,7 +643,7 @@ async function loadAllData() {
     $('#status').textContent = 'Đang tải cấu hình & dữ liệu...';
 
     logD('Bắt đầu tải cấu hình mapping từ Google Apps Script (planUrl)...');
-    const res = await fetch(CFG.planUrl);
+    const res = await fetch(CFG.planUrl, { cache: 'no-store' });
     const json = await res.json();
 
     const unitMap = {}, skuMap = {};
@@ -634,10 +661,23 @@ async function loadAllData() {
     });
     logD(`Đã tải mapping: ${Object.keys(unitMap).length} đơn vị tính, ${Object.keys(skuMap).length} SKU chuẩn.`);
 
-    // Tải master.xlsx
+    // Liệt kê file trong bucket trước để lấy metadata (updated_at) mới nhất & khớp không phân biệt hoa/thường
+    const { data: bucketList } = await sb.storage.from(CFG.bucket).list('', { limit: 500 });
+    const bucketFiles = (bucketList || []).filter(f => f && f.name);
+    const findBucketZip = (prefix, year) => {
+      const rx = new RegExp(`^${prefix}[\\s_\\-\\.]*${year}\\.zip$`, 'i');
+      const matches = bucketFiles.filter(f => rx.test(f.name));
+      if (matches.length === 0) return { name: `${prefix}${year}.zip`, meta: null };
+      matches.sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
+      return { name: matches[0].name, meta: matches[0] };
+    };
+    const masterMeta = bucketFiles.find(f => /^master\.xlsx$/i.test(f.name)) || null;
+    const masterFileName = masterMeta ? masterMeta.name : 'master.xlsx';
+
+    // Tải master.xlsx (không dùng cache cũ)
     logD('Đang tải file master.xlsx từ bucket qad...');
-    const { data: masterBlob, error: mErr } = await sb.storage.from(CFG.bucket).download('master.xlsx');
-    if (mErr) throw new Error('Không tải được master.xlsx: ' + mErr.message);
+    const { data: masterBlob, error: mErr } = await downloadFresh(masterFileName, masterMeta);
+    if (mErr || !masterBlob) throw new Error('Không tải được master.xlsx: ' + (mErr ? mErr.message : 'file rỗng'));
     const mWB = XLSX.read(await masterBlob.arrayBuffer(), { type: 'array' });
     const masterRaw = XLSX.utils.sheet_to_json(mWB.Sheets[mWB.SheetNames[0]], { defval: null });
 
@@ -670,14 +710,7 @@ async function loadAllData() {
     const endYear = Math.max(2025, now.getFullYear());
     const endMonthCurrYear = now.getMonth() + 1;
 
-    // Liệt kê file trong bucket để khớp không phân biệt hoa/thường (vd: DMS2025.zip hay dms2025.zip)
-    const { data: bucketList } = await sb.storage.from(CFG.bucket).list('', { limit: 500 });
-    const bucketNames = (bucketList || []).map(f => f.name).filter(Boolean);
-    const findBucketZip = (prefix, year) => {
-      const rx = new RegExp(`^${prefix}[\\s_\\-\\.]*${year}\\.zip$`, 'i');
-      return bucketNames.find(n => rx.test(n)) || `${prefix}${year}.zip`;
-    };
-    logQad(`Tìm thấy ${bucketNames.length} file trong bucket "${CFG.bucket}".`);
+    logQad(`Tìm thấy ${bucketFiles.length} file trong bucket "${CFG.bucket}".`);
     logQad(`Bắt đầu quét các gói nén từ ${CFG.zipPrefix}2025.zip đến ${CFG.zipPrefix}${endYear}.zip...`);
 
     const records = [];
@@ -686,9 +719,15 @@ async function loadAllData() {
 
     for (let y = 2025; y <= endYear; y++) {
       const isHistoricalYear = (y < endYear);
+      const { name: zipFileName, meta: zipMeta } = findBucketZip(CFG.zipPrefix, y);
+      const remoteUpdatedAt = zipMeta?.updated_at || null;
+      const updStr = remoteUpdatedAt ? new Date(remoteUpdatedAt).toLocaleString('vi-VN') : 'N/A';
+
       if (isHistoricalYear) {
         const cached = await getCachedYear(y);
-        if (cached && Array.isArray(cached.records) && cached.records.length > 0) {
+        const isCacheValid = cached && Array.isArray(cached.records) && cached.records.length > 0 &&
+          (!remoteUpdatedAt || !cached.fileUpdatedAt || cached.fileUpdatedAt === remoteUpdatedAt);
+        if (isCacheValid) {
           for (let i = 0; i < cached.records.length; i++) records.push(cached.records[i]);
           (cached.months || []).forEach(mObj => loadedMonths.push(mObj));
           logD(`Đã nạp năm ${y} từ Cache nội bộ (${cached.records.length.toLocaleString('vi-VN')} dòng, lưu lúc ${new Date(cached.savedAt).toLocaleString('vi-VN')}) — không tốn Egress!`, 'log-ok');
@@ -698,10 +737,9 @@ async function loadAllData() {
 
       const yearRecords = [];
       const yearMonths = [];
-      const zipFileName = findBucketZip(CFG.zipPrefix, y);
-      $('#status').textContent = `Đang tải ${zipFileName}...`;
+      $('#status').textContent = `Đang tải ${zipFileName} (cập nhật: ${updStr})...`;
 
-      const { data: zipBlob, error: zErr } = await sb.storage.from(CFG.bucket).download(zipFileName);
+      const { data: zipBlob, error: zErr } = await downloadFresh(zipFileName, zipMeta);
       if (zErr || !zipBlob) {
         missingCount++;
         logD(`không tìm thấy file ${zipFileName}`, 'log-warn');
@@ -709,7 +747,7 @@ async function loadAllData() {
       }
 
       const mbStr = (zipBlob.size / (1024 * 1024)).toFixed(2);
-      logD(`Đã tải ${zipFileName} (${mbStr} MB), đang giải nén...`);
+      logD(`Đã tải ${zipFileName} (${mbStr} MB, cập nhật: ${updStr}), đang giải nén...`);
       const zip = await JSZip.loadAsync(await zipBlob.arrayBuffer());
 
       const maxM = (y === endYear) ? endMonthCurrYear : 12;
@@ -727,9 +765,6 @@ async function loadAllData() {
         $('#status').textContent = `Đang xử lý ${zipFileName} -> ${expectedJson}...`;
         const jsonStr = await entry.async('string');
         const parsed = JSON.parse(jsonStr);
-if (monthKey === '2026.12') {
-  logQad(`[DEBUG 2026.12] keys=${Object.keys(parsed || {}).join(',')} | rows=${parsed?.rows?.length ?? (Array.isArray(parsed) ? parsed.length : 'N/A')} | cols=${(parsed?.cols || []).slice(0, 15).join(' | ')}`, 'log-warn');
-}
 
         let rowCount = 0, giftSkipped = 0;
 
@@ -877,7 +912,7 @@ if (monthKey === '2026.12') {
       }
 
       if (isHistoricalYear && yearRecords.length > 0) {
-        await setCachedYear(y, yearRecords, yearMonths);
+        await setCachedYear(y, yearRecords, yearMonths, remoteUpdatedAt);
         logD(`Đã lưu Cache nội bộ (IndexedDB) cho năm ${y} (${yearRecords.length.toLocaleString('vi-VN')} dòng). Lần sau mở sẽ không cần tải lại ${zipFileName}.`, 'log-ok');
       }
     }
@@ -890,9 +925,15 @@ if (monthKey === '2026.12') {
     for (let y = 2025; y <= endYear; y++) {
       const isHistoricalYear = (y < endYear);
       const cacheKey = `dms_${y}`;
+      const { name: zipFileName, meta: zipMeta } = findBucketZip(CFG.dmsPrefix, y);
+      const remoteUpdatedAt = zipMeta?.updated_at || null;
+      const updStr = remoteUpdatedAt ? new Date(remoteUpdatedAt).toLocaleString('vi-VN') : 'N/A';
+
       if (isHistoricalYear) {
         const cached = await getCachedYear(cacheKey);
-        if (cached && Array.isArray(cached.records) && cached.records.length > 0) {
+        const isCacheValid = cached && Array.isArray(cached.records) && cached.records.length > 0 &&
+          (!remoteUpdatedAt || !cached.fileUpdatedAt || cached.fileUpdatedAt === remoteUpdatedAt);
+        if (isCacheValid) {
           for (let i = 0; i < cached.records.length; i++) dmsRecords.push(cached.records[i]);
           logDms(`Đã nạp DMS năm ${y} từ Cache nội bộ (${cached.records.length.toLocaleString('vi-VN')} dòng) — không tốn Egress!`, 'log-ok');
           continue;
@@ -900,10 +941,9 @@ if (monthKey === '2026.12') {
       }
 
       const yearDmsRecords = [];
-      const zipFileName = findBucketZip(CFG.dmsPrefix, y);
-      $('#status').textContent = `Đang tải ${zipFileName}...`;
+      $('#status').textContent = `Đang tải ${zipFileName} (cập nhật: ${updStr})...`;
 
-      const { data: zipBlob, error: zErr } = await sb.storage.from(CFG.bucket).download(zipFileName);
+      const { data: zipBlob, error: zErr } = await downloadFresh(zipFileName, zipMeta);
       if (zErr || !zipBlob) {
         dmsMissingCount++;
         logDms(`không tìm thấy file ${zipFileName}` + (zErr ? ` (${zErr.message})` : ''), 'log-warn');
@@ -911,7 +951,7 @@ if (monthKey === '2026.12') {
       }
 
       const mbStr = (zipBlob.size / (1024 * 1024)).toFixed(2);
-      logDms(`Đã tải ${zipFileName} (${mbStr} MB), đang giải nén...`);
+      logDms(`Đã tải ${zipFileName} (${mbStr} MB, cập nhật: ${updStr}), đang giải nén...`);
       const zip = await JSZip.loadAsync(await zipBlob.arrayBuffer());
       const zipEntries = Object.keys(zip.files).filter(k => !zip.files[k].dir);
       logDms(`  -> Bên trong ${zipFileName} có ${zipEntries.length} file: ${zipEntries.slice(0, 12).join(', ')}`);
@@ -981,7 +1021,7 @@ if (monthKey === '2026.12') {
       }
 
       if (isHistoricalYear && yearDmsRecords.length > 0) {
-        await setCachedYear(cacheKey, yearDmsRecords, []);
+        await setCachedYear(cacheKey, yearDmsRecords, [], remoteUpdatedAt);
         logDms(`Đã lưu Cache nội bộ (IndexedDB) cho DMS năm ${y} (${yearDmsRecords.length.toLocaleString('vi-VN')} dòng).`, 'log-ok');
       }
     }
