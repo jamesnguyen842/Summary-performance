@@ -19,6 +19,10 @@
   --sub-area-bg: #caeefb;
   --tot-bg: #0b76a0;
   --grand-bg: #002060;
+  --y26-hdr-bg: #c65911;
+  --y26-tot-bg: #e26b0a;
+  --y26-sub-bg: #f8cbad;
+  --y26-area-bg: #fce4d6;
   --shadow: 0px 8px 24px rgba(0, 32, 96, 0.1);
 }
 * { box-sizing: border-box; }
@@ -111,13 +115,23 @@ td.txt { text-align: left; }
 td.pct-pos { color: #155724; font-weight: 600; }
 td.pct-neg { color: #b71c1c; font-weight: 600; }
 
-/* Sticky left columns */
-.sticky-c1, .sticky-c2, .sticky-c3 { position: sticky; background: #fff; z-index: 2; }
-thead .sticky-c1, thead .sticky-c2, thead .sticky-c3 { z-index: 6; background: var(--ac); }
-thead tr.hdr-year .sticky-c1, thead tr.hdr-year .sticky-c2, thead tr.hdr-year .sticky-c3 { background: #002060; }
+/* Sticky left columns (hỗ trợ tối đa 5 cột cho MT-V (Area)) */
+.sticky-c1, .sticky-c2, .sticky-c3, .sticky-c4, .sticky-c5 {
+  position: sticky; background: #fff; z-index: 2;
+}
+thead .sticky-c1, thead .sticky-c2, thead .sticky-c3, thead .sticky-c4, thead .sticky-c5 {
+  z-index: 6; background: var(--ac);
+}
+thead tr.hdr-year .sticky-c1, thead tr.hdr-year .sticky-c2, thead tr.hdr-year .sticky-c3,
+thead tr.hdr-year .sticky-c4, thead tr.hdr-year .sticky-c5 {
+  background: #002060;
+}
+table.wide-left .sticky-c3, table.wide-left .sticky-c5 {
+  max-width: 230px; overflow: hidden; text-overflow: ellipsis;
+}
 .sticky-last { box-shadow: 2px 0 5px rgba(52, 100, 92, 0.14); }
 
-/* Row styles (100% khớp màu Mix performance.xlsx) */
+/* Row styles mặc định (Hệ màu Xanh - Năm 2025 & cột thông tin bên trái) */
 tr.row-section td {
   background: #002060 !important; color: #fff !important; font-weight: 700; text-align: left;
 }
@@ -133,6 +147,35 @@ tr.row-grand td.pct-pos, tr.row-grand td.pct-neg { color: #fff !important; }
 tr.row-discount td { background: #ffffff !important; color: #000 !important; font-weight: 700; }
 tr.row-subhdr-y td { background: #002060 !important; color: #fff !important; font-weight: 700; text-align: center; }
 tr.row-subhdr-m td { background: #002060 !important; color: #fff !important; font-weight: 700; text-align: center; }
+
+/* Hệ màu Cam cho năm 2026 (Header & các dòng cộng tổng) */
+thead tr.hdr-year th.col-y2026,
+thead tr.hdr-month th.col-y2026 {
+  background: var(--y26-hdr-bg) !important;
+  color: #fff !important;
+}
+tr.row-subhdr-y td.col-y2026,
+tr.row-subhdr-m td.col-y2026 {
+  background: var(--y26-hdr-bg) !important;
+  color: #fff !important;
+}
+tr.row-subtotal td.col-y2026 {
+  background: var(--y26-sub-bg) !important;
+  color: #000 !important;
+}
+tr.row-area-total td.col-y2026 {
+  background: var(--y26-area-bg) !important;
+  color: #000 !important;
+}
+tr.row-total td.col-y2026 {
+  background: var(--y26-tot-bg) !important;
+  color: #fff !important;
+}
+tr.row-grand td.col-y2026,
+tr.row-section td.col-y2026 {
+  background: var(--y26-hdr-bg) !important;
+  color: #fff !important;
+}
 
 /* Dual Log Streams (QAD & DMS riêng biệt) */
 .logs-grid {
@@ -243,10 +286,10 @@ const SHEET_ORDER = [
   'TT Out',
   'TT active',
   'MT',
-  'MT th (2)',
   'SKU-S(MT)',
   'SKU-V(MT)',
-  'MT-V'
+  'MT-V',
+  'MT-V (Area)'
 ];
 
 const MONTH_NAMES = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -343,6 +386,14 @@ const parseNum = v => {
 
 const cleanSku = v => String(v ?? '').trim().replace(/-01$/i, '');
 
+function escapeHtml(s) {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
 function normalizeProductLine(rawDesc) {
   let s = String(rawDesc || '').trim();
   if (!s) return 'Other';
@@ -404,7 +455,6 @@ function normalizeDmsHQ(hqRaw) {
 function normalizeDmsArea(areaRaw) {
   let s = String(areaRaw || '').trim();
   if (!s) return 'Other';
-  // Bỏ số thứ tự đầu dòng kiểu "1. HCMC", "3. South Mekong", "4. North East"
   s = s.replace(/^\d+\.\s*/, '').trim();
   return s || 'Other';
 }
@@ -441,9 +491,6 @@ function isDiscountRow(itemStr, uomStr) {
   return false;
 }
 
-// Kiểm tra mã quà tặng QAD:
-// - Đuôi số khác -01 (vd: -02, -03, -04...) -> KHÔNG cộng dồn vào số lượng và doanh số
-// - Hoặc mã bắt đầu bằng KM_ / QT_ / GIFT / POSM
 function isGiftItem(itemStr, itemDesc) {
   const it = String(itemStr || '').trim().toUpperCase();
   const m = it.match(/-(\d{2,})$/);
@@ -465,6 +512,19 @@ function extractWeightGroup(skuName) {
     return { key: label.toLowerCase(), label, sortVal };
   }
   return { key: 'other', label: 'Other', sortVal: -1 };
+}
+
+function sortAreasForHQ(hq, areaSet) {
+  const primary = hq === 'Hanoi'
+    ? [...HANOI_AREA_ORDER, ...HCMC_AREA_ORDER]
+    : [...HCMC_AREA_ORDER, ...HANOI_AREA_ORDER];
+  return Array.from(areaSet).sort((a, b) => {
+    const ia = primary.indexOf(a), ib = primary.indexOf(b);
+    if (ia !== -1 && ib !== -1) return ia - ib;
+    if (ia !== -1) return -1;
+    if (ib !== -1) return 1;
+    return a.localeCompare(b);
+  });
 }
 
 function fmtSales(v) {
@@ -489,7 +549,6 @@ function fmtPct(v) {
   return (v * 100).toFixed(1) + '%';
 }
 
-// Tìm entry YYYY.MM.json bên trong ZIP (hỗ trợ cả trường hợp nằm trong thư mục con)
 function findJsonEntryInZip(zip, year, month) {
   const mm = String(month).padStart(2, '0');
   const mNoPad = String(month);
@@ -573,7 +632,8 @@ async function clearHistoryCache() {
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
-    logQad('Đã xóa Cache QAD năm cũ.', 'log-ok'); logDms('Đã xóa Cache DMS năm cũ.', 'log-ok');
+    logQad('Đã xóa Cache QAD năm cũ.', 'log-ok');
+    logDms('Đã xóa Cache DMS năm cũ.', 'log-ok');
     $('#status').textContent = 'Đã xóa Cache năm cũ!';
   } catch (e) {
     logD('Lỗi khi xóa Cache: ' + e.message, 'log-err');
@@ -585,7 +645,6 @@ async function downloadFresh(fileName, metaObj = null) {
   const ver = metaObj?.updated_at ? encodeURIComponent(metaObj.updated_at) : String(Date.now());
   const cb = Date.now();
 
-  // Ưu tiên 1: Signed URL kèm tham số ?v=...&cb=... và cache:'no-store' (không cần custom headers nên tránh bị chặn CORS)
   try {
     const { data: signed, error: sErr } = await sb.storage.from(CFG.bucket).createSignedUrl(fileName, 120);
     if (!sErr && signed && signed.signedUrl) {
@@ -605,7 +664,6 @@ async function downloadFresh(fileName, metaObj = null) {
     console.warn('downloadFresh signedUrl fallback:', e);
   }
 
-  // Ưu tiên 2: Direct authenticated fetch (chỉ dùng headers chuẩn của Supabase để tránh lỗi CORS preflight)
   try {
     const { data: { session } } = await sb.auth.getSession();
     const token = session?.access_token || CFG.key;
@@ -628,9 +686,9 @@ async function downloadFresh(fileName, metaObj = null) {
     console.warn('downloadFresh direct fallback:', e);
   }
 
-  // Ưu tiên 3: Fallback mặc định của Supabase SDK
   return await sb.storage.from(CFG.bucket).download(fileName);
 }
+
 async function loadAllData() {
   try {
     qadLogLines = [];
@@ -661,7 +719,6 @@ async function loadAllData() {
     });
     logD(`Đã cấu hình: ${Object.keys(unitMap).length} units, ${Object.keys(skuMap).length} SKUs.`);
 
-    // Liệt kê file trong bucket trước để lấy metadata (updated_at) mới nhất & khớp không phân biệt hoa/thường
     const { data: bucketList } = await sb.storage.from(CFG.bucket).list('', { limit: 500 });
     const bucketFiles = (bucketList || []).filter(f => f && f.name);
     const findBucketZip = (prefix, year) => {
@@ -674,7 +731,6 @@ async function loadAllData() {
     const masterMeta = bucketFiles.find(f => /^master\.xlsx$/i.test(f.name)) || null;
     const masterFileName = masterMeta ? masterMeta.name : 'master.xlsx';
 
-    // Tải master.xlsx (không dùng cache cũ)
     logD('Đang cấu hình quy cách sản phẩm...');
     const { data: masterBlob, error: mErr } = await downloadFresh(masterFileName, masterMeta);
     if (mErr || !masterBlob) throw new Error('Không tải được cấu hình quy cách: ' + (mErr ? mErr.message : 'file rỗng'));
@@ -768,7 +824,6 @@ async function loadAllData() {
 
         let rowCount = 0, giftSkipped = 0;
 
-        // Xử lý trực tiếp dạng bảng nén { cols, rows } (nhanh & tiết kiệm RAM)
         if (parsed && Array.isArray(parsed.cols) && Array.isArray(parsed.rows)) {
           const cols = parsed.cols;
           const idxLine    = findColIdx(cols, /^product.*line.*desc/i);
@@ -823,7 +878,6 @@ async function loadAllData() {
             const rawItemDesc = idxItemDes >= 0 ? String(r[idxItemDes] || '').trim() : '';
             const mData = masterMap.get(baseSku) || {};
             const skuName = isDisc ? 'Discount' : (skuMap[baseSku] || rawItemDesc || mData.name || baseSku);
-            const mtThDesc = isDisc ? 'Discount' : (rawItemDesc || (isFOC ? `${skuName} - KM` : skuName));
             const ctn = isDisc ? 0 : getCartonQty(baseSku, qtyInv, uom);
 
             const recObj = {
@@ -841,7 +895,6 @@ async function loadAllData() {
               isFOC,
               baseSku,
               skuName,
-              mtThDesc,
               netSales,
               ctn
             };
@@ -850,7 +903,6 @@ async function loadAllData() {
             rowCount++;
           }
         } else if (Array.isArray(parsed)) {
-          // Fallback nếu file JSON lưu dạng mảng object [{...}]
           parsed.forEach(r => {
             const itemRaw = getCol(r, /^item.*number$|^item.*code$|^mã.*vật.*tư|^sku$/i);
             if (itemRaw === null || itemRaw === undefined || String(itemRaw).trim() === '') return;
@@ -877,7 +929,6 @@ async function loadAllData() {
             const rawItemDesc = String(getCol(r, /^item.*number.*desc|^item.*desc|^tên.*vật.*tư|^tên.*sản.*phẩm/i) || '').trim();
             const mData = masterMap.get(baseSku) || {};
             const skuName = isDisc ? 'Discount' : (skuMap[baseSku] || rawItemDesc || mData.name || baseSku);
-            const mtThDesc = isDisc ? 'Discount' : (rawItemDesc || (isFOC ? `${skuName} - KM` : skuName));
             const ctn = isDisc ? 0 : getCartonQty(baseSku, qtyInv, uom);
 
             const recObj = {
@@ -895,7 +946,6 @@ async function loadAllData() {
               isFOC,
               baseSku,
               skuName,
-              mtThDesc,
               netSales,
               ctn
             };
@@ -992,7 +1042,6 @@ async function loadAllData() {
           const rowsArr = parsed.rows;
           for (let i = 0; i < rowsArr.length; i++) {
             const r = rowsArr[i];
-            // Bỏ qua dòng tổng đơn hàng (MÃ SP trống)
             const skuVal = idxSku >= 0 ? r[idxSku] : null;
             if (skuVal === null || skuVal === undefined || String(skuVal).trim() === '') continue;
 
@@ -1318,21 +1367,10 @@ function buildTTSheet(records) {
     addToMap(agg, `${hq}|${r.area}`, r.monthKey, r.netSales);
   });
 
-  const sortAreas = (hq, set) => {
-    const order = hq === 'Hanoi' ? HANOI_AREA_ORDER : HCMC_AREA_ORDER;
-    return Array.from(set).sort((a, b) => {
-      const ia = order.indexOf(a), ib = order.indexOf(b);
-      if (ia !== -1 && ib !== -1) return ia - ib;
-      if (ia !== -1) return -1;
-      if (ib !== -1) return 1;
-      return a.localeCompare(b);
-    });
-  };
-
   const rows = [];
   const hqTotMaps = [];
   ['Hanoi', 'HCMC'].forEach(hq => {
-    const areas = sortAreas(hq, areasByHQ[hq]);
+    const areas = sortAreasForHQ(hq, areasByHQ[hq]);
     const maps = [];
     areas.forEach(ar => {
       const mp = agg[`${hq}|${ar}`] || {};
@@ -1471,8 +1509,8 @@ function buildMTSheet(records) {
   };
 }
 
-// ======================== MT th (2) & MT-V (VOLUME BY CUSTOMER & SKU) ========================
-function buildMTVolDetailSheet(records, splitKM) {
+// ======================== MT-V (VOLUME BY CUSTOMER & SKU) ========================
+function buildMTVolDetailSheet(records) {
   const timeCols = buildTimeColumns('short');
   const mtRecs = records.filter(r => r.channel === 'MT' && !r.isDisc);
 
@@ -1482,22 +1520,20 @@ function buildMTVolDetailSheet(records, splitKM) {
   mtRecs.forEach(r => {
     salesByCus[r.mtCusType] = (salesByCus[r.mtCusType] || 0) + r.netSales;
     if (!cusSkuMap[r.mtCusType]) cusSkuMap[r.mtCusType] = new Map();
-    const rowKey = splitKM ? `${r.baseSku}|${r.mtThDesc}` : r.baseSku;
-    if (!cusSkuMap[r.mtCusType].has(rowKey)) {
-      cusSkuMap[r.mtCusType].set(rowKey, {
+    if (!cusSkuMap[r.mtCusType].has(r.baseSku)) {
+      cusSkuMap[r.mtCusType].set(r.baseSku, {
         sku: r.baseSku,
-        desc: splitKM ? r.mtThDesc : r.skuName,
+        desc: r.skuName,
         monthMap: {}
       });
     }
-    const entry = cusSkuMap[r.mtCusType].get(rowKey);
+    const entry = cusSkuMap[r.mtCusType].get(r.baseSku);
     entry.monthMap[r.monthKey] = (entry.monthMap[r.monthKey] || 0) + r.ctn;
   });
 
-  const cusList = Object.keys(cusSkuMap).sort((a, b) => {
-    if (splitKM) return a.localeCompare(b);
-    return (salesByCus[b] || 0) - (salesByCus[a] || 0);
-  });
+  const cusList = Object.keys(cusSkuMap).sort((a, b) =>
+    (salesByCus[b] || 0) - (salesByCus[a] || 0) || a.localeCompare(b)
+  );
 
   const rows = [];
   const allCusTotMaps = [];
@@ -1534,6 +1570,112 @@ function buildMTVolDetailSheet(records, splitKM) {
     timeCols,
     rows,
     numFormat: 'vol'
+  };
+}
+
+// ======================== MT-V (Area) (VOLUME BY HQ -> AREA -> CUSTOMER & SKU) ========================
+function buildMTVolAreaSheet(records) {
+  const timeCols = buildTimeColumns('short');
+  const mtRecs = records.filter(r => r.channel === 'MT' && !r.isDisc);
+
+  // Cây dữ liệu: tree[hq][area][customerType] -> Map(baseSku -> { sku, desc, monthMap })
+  const tree = {};
+  const salesByHqAreaCus = {};
+
+  mtRecs.forEach(r => {
+    const hq = r.hq || 'Other';
+    const ar = r.area || 'Other';
+    const ct = r.mtCusType;
+
+    if (!tree[hq]) tree[hq] = {};
+    if (!tree[hq][ar]) tree[hq][ar] = {};
+    if (!tree[hq][ar][ct]) tree[hq][ar][ct] = new Map();
+
+    const salesKey = `${hq}|${ar}|${ct}`;
+    salesByHqAreaCus[salesKey] = (salesByHqAreaCus[salesKey] || 0) + r.netSales;
+
+    const skuMapObj = tree[hq][ar][ct];
+    if (!skuMapObj.has(r.baseSku)) {
+      skuMapObj.set(r.baseSku, {
+        sku: r.baseSku,
+        desc: r.skuName,
+        monthMap: {}
+      });
+    }
+    const entry = skuMapObj.get(r.baseSku);
+    entry.monthMap[r.monthKey] = (entry.monthMap[r.monthKey] || 0) + r.ctn;
+  });
+
+  const extraHQs = Object.keys(tree).filter(h => h !== 'Hanoi' && h !== 'HCMC').sort((a, b) => a.localeCompare(b));
+  const hqOrder = ['Hanoi', 'HCMC', ...extraHQs];
+
+  const rows = [];
+  const hqTotMaps = [];
+
+  hqOrder.forEach(hq => {
+    const areaObj = tree[hq] || {};
+    const areaList = sortAreasForHQ(hq, new Set(Object.keys(areaObj)));
+    const areaTotMaps = [];
+
+    areaList.forEach(ar => {
+      const cusObj = areaObj[ar] || {};
+      const cusList = Object.keys(cusObj).sort((a, b) =>
+        (salesByHqAreaCus[`${hq}|${ar}|${b}`] || 0) - (salesByHqAreaCus[`${hq}|${ar}|${a}`] || 0) || a.localeCompare(b)
+      );
+      const cusTotMaps = [];
+
+      cusList.forEach(ct => {
+        const entries = Array.from(cusObj[ct].values()).sort((a, b) =>
+          a.sku.localeCompare(b.sku) || a.desc.localeCompare(b.desc)
+        );
+        const cMaps = [];
+        entries.forEach(e => {
+          cMaps.push(e.monthMap);
+          rows.push({
+            type: 'data',
+            left: [hq, ar, ct, e.sku, e.desc],
+            vals: computeRowValues(e.monthMap, timeCols)
+          });
+        });
+        const cTot = sumMaps(cMaps);
+        cusTotMaps.push(cTot);
+        rows.push({
+          type: 'subtotal',
+          left: [hq, ar, `${ct} Total`, '', ''],
+          vals: computeRowValues(cTot, timeCols)
+        });
+      });
+
+      const arTot = sumMaps(cusTotMaps);
+      areaTotMaps.push(arTot);
+      rows.push({
+        type: 'total',
+        left: [hq, `${ar} Total`, '', '', ''],
+        vals: computeRowValues(arTot, timeCols)
+      });
+    });
+
+    const hqTot = sumMaps(areaTotMaps);
+    hqTotMaps.push(hqTot);
+    rows.push({
+      type: 'grand',
+      left: [`${hq} Total`, '', '', '', ''],
+      vals: computeRowValues(hqTot, timeCols)
+    });
+  });
+
+  rows.push({
+    type: 'grand',
+    left: ['Grand Total', '', '', '', ''],
+    vals: computeRowValues(sumMaps(hqTotMaps), timeCols)
+  });
+
+  return {
+    leftHeaders: ['HQ', 'Area', 'Customer Type', 'New code', 'Item Description'],
+    timeCols,
+    rows,
+    numFormat: 'vol',
+    note: 'Sản lượng thùng (Carton) kênh MT tách chi tiết theo HQ -> Area -> Customer Type -> SKU.'
   };
 }
 
@@ -1601,21 +1743,21 @@ function rebuildAllSheets() {
   const mtSheet = buildMTSheet(filtered);
 
   BUILT_SHEETS = {
-    'Sum':       buildSumSheet(filtered, ttSheet, mtSheet),
-    'SKU-S(A)':  buildSkuMatrixSheet(filtered, { mode: 'sales', splitBy: 'hq', lineLabel: selectedLine }),
-    'SKU-V(A)':  buildSkuMatrixSheet(filtered, { mode: 'vol',   splitBy: 'hq', lineLabel: selectedLine }),
-    'SKU-S(C)':  buildSkuMatrixSheet(filtered, { mode: 'sales', splitBy: 'channel', lineLabel: selectedLine }),
-    'SKU-V(C)':  buildSkuMatrixSheet(filtered, { mode: 'vol',   splitBy: 'channel', lineLabel: selectedLine }),
-    'TT':        ttSheet,
-    'SKU-S(TT)': buildSkuMatrixSheet(ttRecs, { mode: 'sales', splitBy: 'hq', lineLabel: selectedLine }),
-    'SKU-V(TT)': buildSkuMatrixSheet(ttRecs, { mode: 'vol',   splitBy: 'hq', lineLabel: selectedLine }),
-    'TT Out':    buildTTGeoSheet(filteredDms, false),
-    'TT active': buildTTGeoSheet(filteredDms, true),
-    'MT':        mtSheet,
-    'MT th (2)': buildMTVolDetailSheet(filtered, true),
-    'SKU-S(MT)': buildSkuMatrixSheet(mtRecs, { mode: 'sales', splitBy: 'hq', lineLabel: selectedLine }),
-    'SKU-V(MT)': buildSkuMatrixSheet(mtRecs, { mode: 'vol',   splitBy: 'hq', lineLabel: selectedLine }),
-    'MT-V':      buildMTVolDetailSheet(filtered, false)
+    'Sum':         buildSumSheet(filtered, ttSheet, mtSheet),
+    'SKU-S(A)':    buildSkuMatrixSheet(filtered, { mode: 'sales', splitBy: 'hq', lineLabel: selectedLine }),
+    'SKU-V(A)':    buildSkuMatrixSheet(filtered, { mode: 'vol',   splitBy: 'hq', lineLabel: selectedLine }),
+    'SKU-S(C)':    buildSkuMatrixSheet(filtered, { mode: 'sales', splitBy: 'channel', lineLabel: selectedLine }),
+    'SKU-V(C)':    buildSkuMatrixSheet(filtered, { mode: 'vol',   splitBy: 'channel', lineLabel: selectedLine }),
+    'TT':          ttSheet,
+    'SKU-S(TT)':   buildSkuMatrixSheet(ttRecs, { mode: 'sales', splitBy: 'hq', lineLabel: selectedLine }),
+    'SKU-V(TT)':   buildSkuMatrixSheet(ttRecs, { mode: 'vol',   splitBy: 'hq', lineLabel: selectedLine }),
+    'TT Out':      buildTTGeoSheet(filteredDms, false),
+    'TT active':   buildTTGeoSheet(filteredDms, true),
+    'MT':          mtSheet,
+    'SKU-S(MT)':   buildSkuMatrixSheet(mtRecs, { mode: 'sales', splitBy: 'hq', lineLabel: selectedLine }),
+    'SKU-V(MT)':   buildSkuMatrixSheet(mtRecs, { mode: 'vol',   splitBy: 'hq', lineLabel: selectedLine }),
+    'MT-V':        buildMTVolDetailSheet(filtered),
+    'MT-V (Area)': buildMTVolAreaSheet(filtered)
   };
 }
 
@@ -1659,24 +1801,27 @@ function renderActiveSheet() {
     return fmtVol(val);
   };
 
-  let html = '<table><thead>';
+  const tblCls = leftCount >= 5 ? ' class="wide-left"' : '';
+  let html = `<table${tblCls}><thead>`;
   html += '<tr class="hdr-year">';
   leftHeaders.forEach((_, idx) => {
     const cls = `sticky-c${idx + 1}` + (idx === leftCount - 1 ? ' sticky-last' : '');
     html += `<th class="${cls}"></th>`;
   });
   timeCols.forEach(c => {
-    html += `<th>${c.yearLabel}</th>`;
+    const yCls = c.year === 2026 ? ' class="col-y2026"' : '';
+    html += `<th${yCls}>${c.yearLabel}</th>`;
   });
   html += '</tr>';
 
   html += '<tr class="hdr-month">';
   leftHeaders.forEach((h, idx) => {
     const cls = `sticky-c${idx + 1}` + (idx === leftCount - 1 ? ' sticky-last' : '');
-    html += `<th class="${cls}">${h}</th>`;
+    html += `<th class="${cls}">${escapeHtml(h)}</th>`;
   });
   timeCols.forEach(c => {
-    html += `<th>${c.monthLabel}</th>`;
+    const yCls = c.year === 2026 ? ' class="col-y2026"' : '';
+    html += `<th${yCls}>${escapeHtml(c.monthLabel)}</th>`;
   });
   html += '</tr></thead><tbody>';
 
@@ -1695,10 +1840,11 @@ function renderActiveSheet() {
       html += '<tr class="row-subhdr-m">';
       r.left.forEach((txt, idx) => {
         const cls = `sticky-c${idx + 1}` + (idx === leftCount - 1 ? ' sticky-last' : '');
-        html += `<td class="${cls}">${txt}</td>`;
+        html += `<td class="${cls}">${escapeHtml(txt)}</td>`;
       });
       timeCols.forEach(c => {
-        html += `<td>${c.monthLabel}</td>`;
+        const yCls = c.year === 2026 ? ' class="col-y2026"' : '';
+        html += `<td${yCls}>${escapeHtml(c.monthLabel)}</td>`;
       });
       html += '</tr>';
       return;
@@ -1713,7 +1859,9 @@ function renderActiveSheet() {
     html += `<tr class="${trClass}">`;
     r.left.forEach((txt, idx) => {
       const cls = `txt sticky-c${idx + 1}` + (idx === leftCount - 1 ? ' sticky-last' : '');
-      html += `<td class="${cls}">${txt ?? ''}</td>`;
+      const safeTxt = escapeHtml(txt ?? '');
+      const titleAttr = leftCount >= 5 && safeTxt.length > 26 ? ` title="${safeTxt}"` : '';
+      html += `<td class="${cls}"${titleAttr}>${safeTxt}</td>`;
     });
     timeCols.forEach(c => {
       if (c.type === 'spacer') {
@@ -1722,6 +1870,7 @@ function renderActiveSheet() {
       }
       const v = r.vals ? r.vals[c.key] : 0;
       let cls = 'num';
+      if (c.year === 2026) cls += ' col-y2026';
       if (c.type === 'growth') {
         if (v > 0.0001) cls += ' pct-pos';
         else if (v < -0.0001) cls += ' pct-neg';
@@ -1759,17 +1908,23 @@ function exportAllSheetsExcel() {
   const wb = XLSX.utils.book_new();
   const selectedLine = $('#fLine').value === 'ALL' ? 'All_Lines' : $('#fLine').value;
 
-  const styleHdrYear = {
-    font: { name: 'Aptos Narrow', bold: true, color: { rgb: 'FFFFFF' }, sz: 11 },
-    fill: { fgColor: { rgb: '002060' } },
-    alignment: { horizontal: 'center', vertical: 'center' },
-    border: { top: { style: 'thin', color: { rgb: 'CCCCCC' } }, bottom: { style: 'thin', color: { rgb: 'CCCCCC' } }, left: { style: 'thin', color: { rgb: 'CCCCCC' } }, right: { style: 'thin', color: { rgb: 'CCCCCC' } } }
+  const hdrBorder = {
+    top: { style: 'thin', color: { rgb: 'CCCCCC' } },
+    bottom: { style: 'thin', color: { rgb: 'CCCCCC' } },
+    left: { style: 'thin', color: { rgb: 'CCCCCC' } },
+    right: { style: 'thin', color: { rgb: 'CCCCCC' } }
   };
-  const styleHdrMonth = {
+  const styleHdrBlue = {
     font: { name: 'Aptos Narrow', bold: true, color: { rgb: 'FFFFFF' }, sz: 11 },
     fill: { fgColor: { rgb: '002060' } },
     alignment: { horizontal: 'center', vertical: 'center' },
-    border: { top: { style: 'thin', color: { rgb: 'CCCCCC' } }, bottom: { style: 'thin', color: { rgb: 'CCCCCC' } }, left: { style: 'thin', color: { rgb: 'CCCCCC' } }, right: { style: 'thin', color: { rgb: 'CCCCCC' } } }
+    border: hdrBorder
+  };
+  const styleHdrOrange2026 = {
+    font: { name: 'Aptos Narrow', bold: true, color: { rgb: 'FFFFFF' }, sz: 11 },
+    fill: { fgColor: { rgb: 'C65911' } },
+    alignment: { horizontal: 'center', vertical: 'center' },
+    border: hdrBorder
   };
   const baseBorder = {
     top: { style: 'thin', color: { rgb: 'E0E0E0' } },
@@ -1830,17 +1985,15 @@ function exportAllSheetsExcel() {
         const addr = XLSX.utils.encode_cell({ r: R, c: C });
         if (!ws[addr]) ws[addr] = { t: 's', v: '' };
 
-        if (rType === 'hdr-y') {
-          ws[addr].s = styleHdrYear;
-          continue;
-        }
-        if (rType === 'hdr-m') {
-          ws[addr].s = styleHdrMonth;
+        const isLeft = C < leftCount;
+        const tCol = isLeft ? null : timeCols[C - leftCount];
+        const isY2026 = Boolean(tCol && tCol.year === 2026);
+
+        if (rType === 'hdr-y' || rType === 'hdr-m') {
+          ws[addr].s = isY2026 ? styleHdrOrange2026 : styleHdrBlue;
           continue;
         }
 
-        const isLeft = C < leftCount;
-        const tCol = isLeft ? null : timeCols[C - leftCount];
         const isGrow = tCol && tCol.type === 'growth';
         const isSpacerCol = tCol && tCol.type === 'spacer';
 
@@ -1851,18 +2004,18 @@ function exportAllSheetsExcel() {
         };
 
         if (rType === 'subtotal') {
-          cellStyle.fill = { fgColor: { rgb: 'C1E5F5' } };
+          cellStyle.fill = { fgColor: { rgb: isY2026 ? 'F8CBAD' : 'C1E5F5' } };
           cellStyle.font.color = { rgb: '000000' };
         } else if (rType === 'area-total') {
-          cellStyle.fill = { fgColor: { rgb: 'CAEEFB' } };
+          cellStyle.fill = { fgColor: { rgb: isY2026 ? 'FCE4D6' : 'CAEEFB' } };
           cellStyle.font.color = { rgb: '000000' };
         } else if (rType === 'total') {
-          cellStyle.fill = { fgColor: { rgb: '0B76A0' } };
+          cellStyle.fill = { fgColor: { rgb: isY2026 ? 'E26B0A' : '0B76A0' } };
           cellStyle.font.color = { rgb: 'FFFFFF' };
         } else if (rType === 'discount') {
           cellStyle.font.color = { rgb: '000000' };
         } else if (rType === 'grand') {
-          cellStyle.fill = { fgColor: { rgb: '002060' } };
+          cellStyle.fill = { fgColor: { rgb: isY2026 ? 'C65911' : '002060' } };
           cellStyle.font.color = { rgb: 'FFFFFF' };
         }
 
@@ -1877,7 +2030,7 @@ function exportAllSheetsExcel() {
     for (let C = 0; C < totalCols; C++) {
       if (C < leftCount) {
         const h = leftHeaders[C] || '';
-        const w = /description|customer/i.test(h) ? 34 : (/code/i.test(h) ? 16 : 18);
+        const w = /customer/i.test(h) ? 38 : (/description/i.test(h) ? 34 : (/area/i.test(h) ? 20 : (/code/i.test(h) ? 16 : 16)));
         ws['!cols'].push({ wch: w });
       } else {
         const tc = timeCols[C - leftCount];
@@ -1891,7 +2044,7 @@ function exportAllSheetsExcel() {
   const today = new Date().toISOString().slice(0, 10);
   const fileName = `Performance_${selectedLine}_${today}.xlsx`;
   XLSX.writeFile(wb, fileName);
-  logD(`Đã xuất file Excel: ${fileName} (đủ 15 sheet).`, 'log-ok');
+  logD(`Đã xuất file Excel: ${fileName} (đủ ${SHEET_ORDER.length} sheet).`, 'log-ok');
 }
 
 // ======================== EVENTS ========================
