@@ -160,7 +160,7 @@ tr.row-subhdr-m td { background: #002060 !important; color: #fff !important; fon
 </style>
 </head>
 <body>
-<div id="app" hidden>
+<div id="app">
   <header>
     <h1>Báo Cáo Mix Performance (Toàn Ngành Hàng)</h1>
     <button class="btn-outline" onclick="logout()">Đăng xuất</button>
@@ -253,7 +253,9 @@ const MONTH_NAMES = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct'
 const HANOI_AREA_ORDER = ['North Coast', 'North West', 'North East', 'Ha Noi'];
 const HCMC_AREA_ORDER  = ['Central', 'Eastern', 'HCMC', 'HLEC', 'North Mekong', 'South Mekong', 'Highland'];
 
-const sb = supabase.createClient(CFG.url, CFG.key);
+const sb = (typeof supabase !== 'undefined' && supabase.createClient)
+  ? supabase.createClient(CFG.url, CFG.key)
+  : null;
 const $ = s => document.querySelector(s);
 
 let RAW_RECORDS = [];        // Toàn bộ bản ghi QAD đã chuẩn hóa từ tất cả các tháng
@@ -299,24 +301,59 @@ function toggleLog(id) {
   if (el) el.hidden = !el.hidden;
 }
 
-async function checkAuth() {
-  const { data: { session } } = await sb.auth.getSession();
-  if (!session) {
-    window.location.replace(HOME_URL);
-    return;
+function isLocalOrEmbedded() {
+  try {
+    const p = window.location.protocol;
+    const h = window.location.hostname;
+    if (p === 'file:' || p === 'about:' || p === 'blob:' || !h || h === 'localhost' || h === '127.0.0.1') {
+      return true;
+    }
+    return window.self !== window.top;
+  } catch (e) {
+    return true;
   }
-  $('#app').hidden = false;
-  renderTabsBar();
 }
 
-sb.auth.onAuthStateChange((event, session) => {
-  if (event === 'SIGNED_OUT' || !session) {
-    window.location.replace(HOME_URL);
+async function checkAuth() {
+  renderTabsBar();
+  if (!sb) {
+    $('#status').className = 'status-msg err';
+    $('#status').textContent = 'Không thể tải thư viện Supabase (kiểm tra kết nối mạng).';
+    logQad('Không thể khởi tạo Supabase client do thiếu thư viện CDN.', 'log-err');
+    return;
   }
-});
+  try {
+    const res = await sb.auth.getSession();
+    const session = res && res.data ? res.data.session : null;
+    if (!session) {
+      if (!isLocalOrEmbedded()) {
+        window.location.replace(HOME_URL);
+        return;
+      }
+      $('#status').className = 'status-msg';
+      $('#status').textContent = 'Đang chạy ở chế độ xem cục bộ (chưa đăng nhập phiên Supabase).';
+    }
+    $('#app').hidden = false;
+  } catch (err) {
+    console.warn('checkAuth error:', err);
+    $('#app').hidden = false;
+    $('#status').className = 'status-msg err';
+    $('#status').textContent = 'Lỗi kiểm tra phiên đăng nhập: ' + err.message;
+  }
+}
+
+if (sb) {
+  sb.auth.onAuthStateChange((event, session) => {
+    if (event === 'SIGNED_OUT' && !isLocalOrEmbedded()) {
+      window.location.replace(HOME_URL);
+    }
+  });
+}
 
 async function logout() {
-  await sb.auth.signOut();
+  if (sb) {
+    try { await sb.auth.signOut(); } catch (e) { console.warn(e); }
+  }
   window.location.replace(HOME_URL);
 }
 
@@ -582,6 +619,7 @@ async function clearHistoryCache() {
 // ======================== DATA LOADING (FROM qadYYYY.zip) ========================
 async function loadAllData() {
   try {
+    if (!sb) throw new Error('Chưa kết nối được thư viện Supabase.');
     qadLogLines = [];
     dmsLogLines = [];
     $('#logQad').hidden = false;
