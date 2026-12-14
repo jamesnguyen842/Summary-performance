@@ -160,6 +160,7 @@ tr.row-subhdr-m td { background: var(--ac) !important; color: #fff !important; f
   <div class="controls">
     <button class="btn-load" id="btnLoad" onclick="loadAllData()">Tải &amp; Xử lý Dữ liệu (qadYYYY.zip từ 2025)</button>
     <button class="btn-excel" id="btnExport" onclick="exportAllSheetsExcel()" disabled>Tải Excel (Toàn bộ 15 Sheet)</button>
+    <button class="btn-outline" id="btnClearCache" onclick="clearHistoryCache()" title="Xóa dữ liệu năm cũ (2025) đã lưu trong trình duyệt để tải lại từ Supabase">Xóa Cache năm cũ</button>
     <span id="status" class="status-msg"></span>
   </div>
 
@@ -326,7 +327,7 @@ function normalizeProductLine(rawDesc) {
   if (u.includes('TOFU') || u.includes('ICHIBAN')) return 'ICB-Tofu';
   if (u.includes('CELLOX')) return 'Cellox';
   if (u.includes('KOH KAE')) return 'Koh Kae';
-  s = s.replace(/^promotion\s*-\s*/i, '').trim();
+  s = s.replace(/^promotion\s*-\s*/i, '').replace(/^FG\s*\([^)]*\)\s*[A-Z]*\s*-\s*/i, '').trim();
   return s || 'Other';
 }
 
@@ -408,6 +409,75 @@ function findJsonEntryInZip(zip, monthKey) {
   return foundName ? zip.files[foundName] : null;
 }
 
+// ======================== INDEXEDDB CACHE (CHO NĂM CŨ NHƯ 2025) ========================
+const CACHE_DB_NAME = 'MixPerfQadCacheDB';
+const CACHE_STORE   = 'yearly_records';
+const CACHE_VERSION = 1;
+
+function openCacheDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(CACHE_DB_NAME, CACHE_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(CACHE_STORE)) {
+        db.createObjectStore(CACHE_STORE, { keyPath: 'year' });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function getCachedYear(year) {
+  try {
+    const db = await openCacheDB();
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(CACHE_STORE, 'readonly');
+      const req = tx.objectStore(CACHE_STORE).get(year);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => reject(req.error);
+    });
+  } catch (e) {
+    console.warn('IndexedDB read error:', e);
+    return null;
+  }
+}
+
+async function setCachedYear(year, records, months) {
+  try {
+    const db = await openCacheDB();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(CACHE_STORE, 'readwrite');
+      tx.objectStore(CACHE_STORE).put({
+        year,
+        records,
+        months,
+        savedAt: new Date().toISOString()
+      });
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch (e) {
+    console.warn('IndexedDB write error:', e);
+  }
+}
+
+async function clearHistoryCache() {
+  try {
+    const db = await openCacheDB();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(CACHE_STORE, 'readwrite');
+      tx.objectStore(CACHE_STORE).clear();
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    logD('Đã xóa toàn bộ Cache năm cũ trong trình duyệt. Lần bấm Tải dữ liệu tiếp theo sẽ nạp lại từ Supabase.', 'log-ok');
+    $('#status').textContent = 'Đã xóa Cache năm cũ!';
+  } catch (e) {
+    logD('Lỗi khi xóa Cache: ' + e.message, 'log-err');
+  }
+}
+
 // ======================== DATA LOADING (FROM qadYYYY.zip) ========================
 async function loadAllData() {
   try {
@@ -480,6 +550,19 @@ async function loadAllData() {
     let missingCount = 0;
 
     for (let y = 2025; y <= endYear; y++) {
+      const isHistoricalYear = (y < endYear);
+      if (isHistoricalYear) {
+        const cached = await getCachedYear(y);
+        if (cached && Array.isArray(cached.records) && cached.records.length > 0) {
+          for (let i = 0; i < cached.records.length; i++) records.push(cached.records[i]);
+          (cached.months || []).forEach(mObj => loadedMonths.push(mObj));
+          logD(`Đã nạp năm ${y} từ Cache nội bộ (${cached.records.length.toLocaleString('vi-VN')} dòng, lưu lúc ${new Date(cached.savedAt).toLocaleString('vi-VN')}) — không tốn Egress!`, 'log-ok');
+          continue;
+        }
+      }
+
+      const yearRecords = [];
+      const yearMonths = [];
       const zipFileName = `${CFG.zipPrefix}${y}.zip`;
       $('#status').textContent = `Đang tải ${zipFileName}...`;
 
@@ -522,14 +605,14 @@ async function loadAllData() {
           const idxNet     = findColIdx(cols, /^net.*sales$|^doanh.*thu$/i);
           const idxQty     = findColIdx(cols, /^qty.*invoiced$|^sales.*qty$|^số.*lượng$/i);
           const idxHQ      = findColIdx(cols, /^hq$/i);
-          const idxArea2   = findColIdx(cols, /^area\s*2$/i);
-          const idxArea1   = findColIdx(cols, /^area|^vùng/i);
-          const idxProv2   = findColIdx(cols, /^province\s*2$/i);
-          const idxProv1   = findColIdx(cols, /^province|^tỉnh/i);
+          const idxArea2   = findColIdx(cols, /^area\s*2$|^area\s*new$/i);
+          const idxArea1   = findColIdx(cols, /^area$|^vùng/i);
+          const idxProv2   = findColIdx(cols, /^province\s*2$|^province\s*new$/i);
+          const idxProv1   = findColIdx(cols, /^province$|^tỉnh/i);
           const idxCT2     = findColIdx(cols, /^customer.*type\s*2$/i);
           const idxCT1     = findColIdx(cols, /^customer.*type$|^loại.*khách$/i);
-          const idxShipTo  = findColIdx(cols, /^ship[\-\s]*to$/i);
-          const idxBillTo  = findColIdx(cols, /^bill[\-\s]*to$/i);
+          const idxShipTo  = findColIdx(cols, /^ship[\-\s]*to(?:\s*code)?$/i);
+          const idxBillTo  = findColIdx(cols, /^bill[\-\s]*to(?:\s*code)?$/i);
 
           const rowsArr = parsed.rows;
           for (let i = 0; i < rowsArr.length; i++) {
@@ -568,7 +651,7 @@ async function loadAllData() {
             const mtThDesc = isDisc ? 'Discount' : (rawItemDesc || (isFOC ? `${skuName} - KM` : skuName));
             const ctn = isDisc ? 0 : getCartonQty(baseSku, qtyInv, uom);
 
-            records.push({
+            const recObj = {
               year: y,
               month: m,
               monthKey,
@@ -586,7 +669,9 @@ async function loadAllData() {
               mtThDesc,
               netSales,
               ctn
-            });
+            };
+            records.push(recObj);
+            if (isHistoricalYear) yearRecords.push(recObj);
             rowCount++;
           }
         } else if (Array.isArray(parsed)) {
@@ -602,12 +687,12 @@ async function loadAllData() {
 
             const line = normalizeProductLine(getCol(r, /^product.*line.*desc/i));
             const hq = normalizeHQ(getCol(r, /^hq$/i));
-            const area = String(getCol(r, /^area\s*2$/i) || getCol(r, /^area|^vùng/i) || 'Other').trim() || 'Other';
-            const prov = String(getCol(r, /^province\s*2$/i) || getCol(r, /^province|^tỉnh/i) || 'Other').trim() || 'Other';
+            const area = String(getCol(r, /^area\s*2$|^area\s*new$/i) || getCol(r, /^area$|^vùng/i) || 'Other').trim() || 'Other';
+            const prov = String(getCol(r, /^province\s*2$|^province\s*new$/i) || getCol(r, /^province$|^tỉnh/i) || 'Other').trim() || 'Other';
             const cusTypeRaw = String(getCol(r, /^customer.*type\s*2$/i) || getCol(r, /^customer.*type$|^loại.*khách$/i) || '').trim();
             const channel = classifyChannel(cusTypeRaw);
             const mtCusType = channel === 'MT' ? normalizeMTCustomerType(cusTypeRaw) : '';
-            const shipTo = String(getCol(r, /^ship[\-\s]*to$/i) || getCol(r, /^bill[\-\s]*to$/i) || '').trim();
+            const shipTo = String(getCol(r, /^ship[\-\s]*to(?:\s*code)?$/i) || getCol(r, /^bill[\-\s]*to(?:\s*code)?$/i) || '').trim();
 
             const isDisc = isDiscountRow(itemStr, uom);
             const isFOC = !isDisc && /-01$/i.test(itemStr);
@@ -618,7 +703,7 @@ async function loadAllData() {
             const mtThDesc = isDisc ? 'Discount' : (rawItemDesc || (isFOC ? `${skuName} - KM` : skuName));
             const ctn = isDisc ? 0 : getCartonQty(baseSku, qtyInv, uom);
 
-            records.push({
+            const recObj = {
               year: y,
               month: m,
               monthKey,
@@ -636,13 +721,22 @@ async function loadAllData() {
               mtThDesc,
               netSales,
               ctn
-            });
+            };
+            records.push(recObj);
+            if (isHistoricalYear) yearRecords.push(recObj);
             rowCount++;
           });
         }
 
-        loadedMonths.push({ year: y, month: m, key: monthKey });
+        const mObj = { year: y, month: m, key: monthKey };
+        loadedMonths.push(mObj);
+        if (isHistoricalYear) yearMonths.push(mObj);
         logD(`  -> Đã nạp ${expectedJson}: ${rowCount.toLocaleString('vi-VN')} dòng.`);
+      }
+
+      if (isHistoricalYear && yearRecords.length > 0) {
+        await setCachedYear(y, yearRecords, yearMonths);
+        logD(`Đã lưu Cache nội bộ (IndexedDB) cho năm ${y} (${yearRecords.length.toLocaleString('vi-VN')} dòng). Lần sau mở sẽ không cần tải lại ${zipFileName}.`, 'log-ok');
       }
     }
 
